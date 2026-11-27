@@ -38,6 +38,10 @@ else
   "${PSQL[@]}" -d "$DB" -f "$HERE/local_shim.sql"
 fi
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -d "$DB" -f "$f"; done
+# 7.4-B1: QT_PROPUESTAS (opcional) = rutas de propuestas de migración NO
+# aplicadas en remoto, separadas por espacios, para verificar que el código
+# vigente sigue pasando con ellas. Sin la variable, nada cambia.
+for f in ${QT_PROPUESTAS:-}; do echo "== Propuesta: $f"; "${PSQL[@]}" -d "$DB" -f "$f"; done
 
 "${PSQL[@]}" -d "$DB" <<'SQL'
 do $$ begin
