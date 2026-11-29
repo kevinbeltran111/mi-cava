@@ -16,10 +16,10 @@ Mi Cava es una biblioteca personal de vinos, no solo un inventario. Permite guar
 | Etapa 7.1 — Datos de inteligencia | Migración de modelo de inteligencia registrada como aplicada en Producción en revisión del 09/11/2026; validación y antecedentes documentados; conservar controles pendientes de seguridad por SEC-01 | 05 / 99 |
 | Etapa 7.2 — Onboarding | **CERRADA 15/11/2026**. Migración 7.2-A aplicada/verificada; frontend 7.2-B publicado PR #7, merge f729c2f; Preview 14/14, Producción 6/6; monitoreo sin 4xx/5xx (cierre informado por usuario) | 05 |
 | Etapa 7.3 — Inteligencia y conocimiento personal | **CERRADA 22/11/2026**. 7.3-A (base autenticada, contexto, candidatos y soporte de sesiones) y 7.3-B (conocimiento personal y evidencias); integración 23/23 Docker Desktop, PR #8, merge `9a804a9`, Producción READY; sin nuevas migraciones; escrituras de inferencias desactivadas | 00 / 05.3; soporte técnico 99 |
-| Etapa 7.4 — «¿Qué tomo?» (experiencia integral) | **ABIERTA — diseño funcional v1.0 consolidado el 27/11/2026; diagnóstico técnico solicitado/en ejecución; implementación y pruebas integradas pendientes; Producción suspendida**. Una experiencia conversacional con tres puertas opcionales; 16 casos de aceptación QT-01…QT-16 | 00 / 05.4; soporte técnico 99 |
+| Etapa 7.4 — «¿Qué tomo?» (experiencia integral) | **ABIERTA — contrato v1.0 consolidado; plan conversacional B1–B6: B1 completado y validado localmente el 28/11/2026; B2–B6 pendientes sin autorización; publicación suspendida**. Una experiencia con tres puertas opcionales; aceptación QT-01…QT-16 pendiente. Sin push, merge, despliegue ni migración remota de B1 | 00 / 05.4; soporte técnico 99 |
 | UX-21 — Ajustes de vistas | Cerrada; merge en main y cuatro verificaciones de Producción informadas como OK | 03 / 00 |
 | Etapa 7.5 — Alcance histórico de otras puertas | **Antecedente de planificación reemplazado en diseño el 27/11/2026**: las tres puertas se integran funcionalmente en una sola experiencia «¿Qué tomo?»; no implica implementación ni cierre de 7.5. La numeración/alcance técnico futuro queda sujeto al diagnóstico, sin crear un segundo asistente | 00 / 05.4; eventual 05.5 por definir |
-| Etapa 8 — Descubrir | Futuro, no autorizado | 00 |
+| Etapa 8 — Descubrir | **Prioridad estratégica 2 aprobada el 27/11/2026**, luego de validar «¿Qué tomo?»: compartir cavas, selecciones y vinos y descubrir contenidos comunitarios. Diseño de privacidad, permisos e implementación no autorizados | 00 |
 | Mobile — Android / iOS | Objetivo estratégico, ejecución sin programar | 00 / 99 |
 | Legal, privacidad y marca | Frente paralelo activo | 04 |
 | Metodología, infraestructura y seguridad | Frente paralelo activo | 99 |
@@ -47,7 +47,7 @@ Estados posibles: **pendiente de evaluación**, **por verificar**, **en diseño*
 | LEG-01 | Términos, privacidad, cookies, tratamiento de imágenes y proveedores | Frente legal | En análisis | Alta antes de apertura amplia | Trabajo jurídico 04 | 04 |
 | M01 | Protección de marcas Mi Cava / CavaVinos en Argentina | Frente 04.1 | En análisis; arancel de búsqueda fonética de MI CAVA clase 42 abonado 23/11/2026 (INV-006); búsqueda pendiente de acreditación/resultado; **no confundir búsqueda con solicitud de registro marcario** | Alta estratégica | Acreditación, resultado y evaluación de antecedentes → titular y estrategia de presentación | 04.1 |
 | L01 | Estructura jurídica y titularidad de activos | Frente 04 | Futuro según secuencia aprobada | Media | Tras avance M01 | 04 |
-| SOC-01 | Descubrir, Cavas compartidas, visibilidad y rol viewer | Roadmap | Futuro | Por definir | Después de consolidar valor personal y privacidad | 00 |
+| SOC-01 | Descubrir, Cavas compartidas, visibilidad y rol viewer | Roadmap; decisión estratégica 27/11/2026 | Prioridad estratégica 2 aprobada; desarrollo no autorizado. Compartir cavas completas, selecciones y vinos individuales; explorar lo compartido por la comunidad | Alta estratégica para diseño futuro | Después de validar «¿Qué tomo?»; definir privacidad, visibilidad, permisos y experiencia | 00 / 04 / 99 |
 | MOB-01 | Aplicación móvil Android e iOS | Visión del producto | Objetivo confirmado; no iniciado | Estratégica, ejecución sin fecha | Evaluar momento tras validar producto | 00 / 99 |
 | COM-01 | Recomendaciones de compra, bodegas/vinotecas y posible monetización | Visión Etapa 7+ | Futuro, sin autorización comercial | Por definir | Confianza, calidad del recomendador y separación de patrocinio | 00 / 05 |
 | TECH-01 | Conciliar documentación, migraciones y baseline técnico | Auditoría histórica de octubre 2026 | **Parcialmente resuelto**: baseline SQL de Producción documentado e integrado en PR #1; resto de hallazgos históricos por verificar | Alta de gobernanza | Contrastar observaciones de 10/10 con versiones y pruebas actuales; SEC-01 por separado | 99 |
@@ -177,14 +177,67 @@ La apertura no habilita desplegar, crear migraciones ni activar escrituras de in
 | Seguimiento | Estado al 27/11/2026 | Evidencia / criterio de avance | Responsable |
 |---|---|---|---|
 | CF-QT-10 — Contrato funcional v1.0 | **Consolidado como diseño** | Texto íntegro en conversación de diseño; pendiente enlazar fuente/archivo estable | 05.4 / 00 |
-| DG-QT-10 — Diagnóstico de brechas 7.3/7.4 | **Solicitado a Claude; en ejecución según último reporte**, resultado no recibido aquí | Matriz implementado/parcial/ausente, componentes reutilizables, arquitectura conversacional, dependencias, riesgos y plan por bloques | 05.4 / 99 |
-| DEV-QT-10 — Implementación integral | **Pendiente de autorización** | Revisar diagnóstico y autorizar expresamente bloques; no reconstruir motor existente | 05.4 / 99 |
+| DG-QT-10 — Diagnóstico de brechas 7.3/7.4 | **Preparado como antecedente técnico; cotejo con contrato integral pendiente** | Diagnóstico anterior realizado sobre `b93cbb9`; no confundirlo con validación de los bloques conversacionales B1–B6 | 05.4 / 99 |
+| DEV-QT-10 — Implementación integral | **B1 fundaciones validado localmente (28/11); B2–B6 pendientes sin autorización** | Rama local `etapa7-4-b1-fundaciones`, commits `689a823`, `3bbdb59`, `497b89a`; sin push, merge, despliegue ni migraciones remotas | 05.4 / 99 |
 | QA-QT-10 — Aceptación QT-01…QT-16 | **Pendiente** | Probar el texto íntegro de los 16 casos y la integración de las tres puertas, conversaciones/refinamientos/consultas/excepciones | 05.4 / 00 |
 | PUB-QT-10 — Publicación Producción | **Suspendida; no autorizada** | Evaluar experiencia completa y pruebas; nueva autorización expresa | 00 |
 
 **Regla de transición:** el siguiente paso es **recibir y revisar el diagnóstico** antes de decidir arquitectura o implementación. El diagnóstico no reabre decisiones funcionales cerradas sin causa técnica específica; tampoco constituye aprobación de cambios de código, Supabase, migraciones o Producción.
 
 **Cadena de evidencia exigida:** contrato v1.0 íntegro → diagnóstico de brechas versionado → autorización por bloques → implementación y pruebas → evidencia de aceptación **QT-01…QT-16** → decisión de publicación. Registrar enlaces/commits/runs cuando existan; no declarar realizados los pasos pendientes.
+
+## DECISIÓN ESTRATÉGICA — Secuencia de prioridades posteriores a Etapa 7.4 (27/11/2026)
+
+**Tipo:** decisión estratégica aprobada, no hito de implementación. **Fuente declarada por el usuario:** `RESUMEN_ROADMAP_MAESTRO_7_4_ALCANCE.md` preparado por Claude, más decisiones posteriores sobre migraciones y alcance. **Responsable:** 00 / 05.4. Conservar el contrato v1.0 y las pruebas históricas anteriores.
+
+| Orden | Prioridad aprobada | Alcance y límite | Estado |
+|---|---|---|---|
+| 1 | **Completar «¿Qué tomo?»** | Experiencia conversacional única con tres puertas (Elegir de mi cava, Acompañar una comida, Quiero que me sorprendas); personalización, maridajes, conocimiento enológico y descubrimiento fuera de la cava por estilos, variedades y regiones. **Excluye** búsquedas web, precios comerciales, stock en tiendas y catálogo externo curado | Plan conversacional B1–B6: B1 cerrado técnicamente en local el 28/11; B2–B6 pendientes. Preview de la versión estructurada anterior validada técnicamente; **no publicada** |
+| 2 | **Descubrir y compartir cavas** | Compartir cavas completas, selecciones y vinos individuales; explorar contenidos compartidos y descubrir etiquetas mediante la comunidad. Responde a solicitudes recurrentes de testers según la decisión comunicada | Prioridad aprobada; **implementación no autorizada**. Requiere diseño de privacidad, visibilidad, permisos y experiencia. Vincular con `SOC-01`, `PRIV-01` y `LEG-01`, sin nuevos pins duplicados |
+| 3 | **Evaluación posterior de búsqueda web** | Antes de integrar búsqueda externa, realizar **20–30 consultas reales** y medir precisión, fuentes, actualidad, latencia, costos y valor incremental | **Postergada deliberadamente, no descartada**. No existe autorización de integración |
+
+**Decisiones técnicas complementarias, válidas desde el 27/11/2026:**
+- Se autoriza **preparar y validar localmente** propuestas de migración para turnos conversacionales, conversaciones sin puerta inicial y tipo de vino. **No aplicar migraciones remotas** sin aprobación específica.
+- No construir catálogo curado externo; la búsqueda web futura queda separada de la experiencia inicial.
+- Los usuarios `viewer` podrán acceder a conocimiento enológico y descubrimiento por estilos como **objetivo funcional futuro**, sujeto a permisos y privacidad; no declarar acceso ya implementado.
+- «Guardar» una botella en conversación significa **excluirla temporalmente en la sesión**; una reserva persistente exige acción explícita.
+- **No** habilitar aprendizaje persistente desde el chat; mantener apagadas las escrituras de inferencias hasta decisión separada.
+- Mantener bajo seguimiento los riesgos de seguridad, privacidad y permisos ya representados en `SEC-01`, `PRIV-01` y `LEG-01`. Esta decisión no autoriza cambios de producto, base de datos o Producción.
+
+## HITO TÉCNICO 7.4 — Cierre de B1 «Fundaciones» del plan conversacional (28/11/2026)
+
+**Estado: COMPLETADO Y VALIDADO LOCALMENTE.** Es cierre de un bloque técnico, **no cierre de Etapa 7.4** y no acredita publicación. **Fuente:** informe de cierre B1 aportado por el usuario en conversación 00. **Rama local:** `etapa7-4-b1-fundaciones` sobre `b93cbb9`. **Commits locales declarados:** `689a823`, `3bbdb59`, `497b89a`. No se informa push, merge ni deploy.
+
+**Entregables reportados:**
+- Cliente de IA con límites y degradación, **apagado por defecto**.
+- Corpus de aceptación QT-01…QT-16, invariantes y arnés de evaluación; su existencia **no implica que los 16 casos hayan sido aceptados** en una experiencia integral.
+- Propuesta de migración local: `recommendation_turns`, `mode = open`, `wines.tipo` y controles de uso. **Ninguna migración aplicada en Supabase remoto**.
+
+**Evidencia de validación comunicada:**
+
+| Prueba | Resultado informado |
+|---|---|
+| Unitarias | **274 aprobadas; 0 fallidas** |
+| Integración | **48/48**, sin y con propuesta |
+| SQL | **61/61** |
+| Docker / PostgreSQL 17 | **Código de salida 0** |
+| Evidencia local | `resultados\\20261128-095017` |
+
+**Situación por bloques:** B1 cerrado técnicamente solo en local; **B2, B3, B4, B5 y B6 pendientes, sin autorización de implementación**. El contrato funcional integral v1.0 continúa vigente y la decisión es publicar **una única experiencia completa**, tras pruebas y aprobación expresa. La publicación de «¿Qué tomo?» sigue **suspendida**. Los bloques B1–B6 de esta etapa conversacional **no son** los bloques B1–B3 del recomendador estructurado anterior.
+
+### Decisiones abiertas antes de B2
+
+| Asunto | Estado / condición |
+|---|---|
+| Base de datos para Preview | Definir estrategia aislada y segura, sin riesgos sobre Producción |
+| Modelos y precios de IA | Evaluar modelos, costos vigentes y elección justificada |
+| Límites y presupuesto | Definir topes de uso, consumo y mecanismos de protección |
+| Credenciales | Configuración segura y separación por entornos |
+| Privacidad y uso de IA | Evaluar aviso al usuario, tratamiento de datos y permisos; vincular con `PRIV-01`, `LEG-01` y `SEC-01` |
+| Respaldo Git | Decidir publicación de la rama local B1, **sin presumir push ya realizado** |
+| `SalidaTurno` y viewers | Revisar contrato de salida y permisos antes de habilitar funciones |
+
+**Próximo control:** revisar y resolver las decisiones abiertas; **no iniciar B2 por el mero registro de este hito**. No se autorizan modificaciones de código, migraciones remotas, merge, despliegues ni alteración de etapas futuras como consecuencia documental de esta sección.
 
 ## Inversión y gastos del proyecto — registro inicial
 **Origen:** conversación del Proyecto «Registrar gastos de inversión», iniciada en septiembre de 2026; ampliada con gasto OpenAI en noviembre. **Responsable:** 00 / registro de inversión. **Estado:** registro histórico confirmado por el usuario; comprobantes, cotizaciones y posibles gastos adicionales pendientes de conciliación. Esta sección conserva las monedas originales: no sumar ARS y USD entre sí ni asignar un equivalente sin fecha, tipo de cambio y criterio explícitos.
