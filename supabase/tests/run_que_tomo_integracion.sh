@@ -29,6 +29,17 @@ case "${PGHOST:-}" in
     echo "ABORTADO: PGHOST parece un proyecto Supabase remoto." >&2; exit 1 ;;
 esac
 
+# QT_PROPUESTAS no puede incluir archivos de supabase/migrations: esos ya se
+# aplican todos (desde la corrección de ubicación de B1, también
+# 20261201000000) y se aplicarían dos veces. Se valida antes de crear la base.
+for f in ${QT_PROPUESTAS:-}; do
+  [[ -f "$f" ]] || { echo "ABORTADO: QT_PROPUESTAS incluye $f, que no existe." >&2; exit 1; }
+  case "$(cd "$(dirname "$f")" && pwd)/$(basename "$f")" in
+    "$ROOT"/supabase/migrations/*)
+      echo "ABORTADO: QT_PROPUESTAS incluye $f, que ya está en supabase/migrations (se aplicaría dos veces)." >&2; exit 1 ;;
+  esac
+done
+
 PSQL=(psql -X -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -d postgres -c "drop database if exists \"$DB\" with (force);"
 "${PSQL[@]}" -d postgres -c "create database \"$DB\";"
@@ -41,6 +52,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -d "$DB" -f "$f"; do
 # 7.4-B1: QT_PROPUESTAS (opcional) = rutas de propuestas de migración NO
 # aplicadas en remoto, separadas por espacios, para verificar que el código
 # vigente sigue pasando con ellas. Sin la variable, nada cambia.
+# (Las rutas se validan antes de crear la base: ver arriba.)
 for f in ${QT_PROPUESTAS:-}; do echo "== Propuesta: $f"; "${PSQL[@]}" -d "$DB" -f "$f"; done
 
 "${PSQL[@]}" -d "$DB" <<'SQL'

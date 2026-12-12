@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Validación LOCAL de la propuesta de migración 7.4-B1
-# (supabase/propuestas/7_4_B1/). Base PostgreSQL DESCARTABLE.
+# Validación LOCAL de la migración 7.4-B1
+# (supabase/migrations/20261201000000_etapa7_4_conversacion.sql; sus pruebas,
+# reversión y archivos de compatibilidad siguen en supabase/propuestas/7_4_B1/).
+# Base PostgreSQL DESCARTABLE.
 # =============================================================================
-# 1. Base nueva: shim + baselines + migraciones vigentes (sin modificar).
+# 0. Verifica el SHA-256 de la migración (el mismo contenido aplicado en Dev).
+# 1. Base nueva: shim + migraciones ANTERIORES a B1 (se excluye B1, para
+#    aplicarla una sola vez, en el paso 2, y medir su efecto).
 # 2. Huellas del baseline y de 7.1 antes; aplica la propuesta; verifica que
 #    solo cambió lo previsto (wines.tipo + su CHECK; CHECK de mode).
 # 3. Pruebas SQL de la propuesta (privilegios, RLS, CHECKs, append-only,
@@ -23,7 +27,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 PROP="$ROOT/supabase/propuestas/7_4_B1"
-M="$PROP/20261201000000_etapa7_4_conversacion.sql"
+B1_NOMBRE="20261201000000_etapa7_4_conversacion.sql"
+B1_SHA256="b770f381cdf45b9837c77e00cbf480f717c1763f0e724ca37fe6a198d8ee07a8"
+M="$ROOT/supabase/migrations/$B1_NOMBRE"
 R="$PROP/revertir_20261201000000.sql"
 DB="${TEST_DB:-micava_p74b1}"
 DBC="${DB}_compat"
@@ -51,7 +57,14 @@ base_nueva() {
   else
     "${PSQL[@]}" -d "$db" -f "$HERE/local_shim.sql"
   fi
-  for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -d "$db" -f "$f"; done
+  # Todas las migraciones vigentes salvo B1, que este script aplica una sola
+  # vez y por separado. Si B1 ya estuviera aplicada, se aborta.
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    [[ "$(basename "$f")" == "$B1_NOMBRE" ]] && continue
+    "${PSQL[@]}" -d "$db" -f "$f"
+  done
+  [[ -z "$("${PSQL[@]}" -d "$db" -Atc "select to_regclass('public.recommendation_turns')")" ]] \
+    || fallar "la base $db ya tiene B1 aplicada antes del paso de aplicación"
 }
 huellas() {
   "${PSQL[@]}" -d "$DB" -At -f "$HERE/baseline_fingerprint.sql" > "$TMP/$1.base"
@@ -59,7 +72,14 @@ huellas() {
 }
 fallar() { echo "FALLA: $*" >&2; exit 1; }
 
-echo "== Base $DB: shim + migraciones vigentes"
+echo "== Migración B1: ubicación y contenido"
+[[ -f "$M" ]] || fallar "no existe $M"
+[[ ! -e "$PROP/$B1_NOMBRE" ]] || fallar "quedó una copia de B1 en $PROP (se aplicaría dos veces)"
+sha_b1="$(sha256sum "$M" | awk '{print $1}')"
+[[ "$sha_b1" == "$B1_SHA256" ]] || fallar "SHA-256 de B1 distinto del aplicado en Dev: $sha_b1"
+echo "   OK: $B1_NOMBRE en supabase/migrations, SHA-256 $B1_SHA256"
+
+echo "== Base $DB: shim + migraciones vigentes anteriores a B1"
 base_nueva "$DB"
 huellas antes
 

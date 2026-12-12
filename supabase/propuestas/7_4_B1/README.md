@@ -1,6 +1,13 @@
 # Etapa 7.4 — B1: propuesta de migración para «¿Qué tomo?» conversacional
 
-**Estado:** PROPUESTA, validada solo en una base local descartable. **No aplicada** en Supabase remoto. Aplicarla requiere autorización expresa. El número `20261201000000` es provisional.
+**Estado (12/12/2026):**
+- **Aplicada en Mi Cava Dev** (`jkplmhgnhiyhemcwyjvx`) el 06/12/2026 como versión `20261201000000`, nombre `etapa7_4_conversacion`, 24 sentencias. El número quedó **definitivo** (aprobado el 06/12).
+- **No aplicada en Producción.** Se aplica recién con la publicación final de «¿Qué tomo?», con autorización expresa y el procedimiento de respaldo.
+- **Ubicación:** el archivo se movió **sin cambios** a `supabase/migrations/20261201000000_etapa7_4_conversacion.sql`, para que el repositorio refleje el historial de Dev. SHA-256 `b770f381cdf45b9837c77e00cbf480f717c1763f0e724ca37fe6a198d8ee07a8`, idéntico al aplicado en Dev (verificado contra `supabase_migrations.schema_migrations`).
+- **La cabecera del SQL sigue diciendo «PROPUESTA. No está en supabase/migrations».** Es intencional: el comentario forma parte de la primera sentencia registrada en Dev, y cambiarlo haría que el archivo dejara de coincidir con lo aplicado. Vale lo que dice este README.
+- **Precaución con la CLI de Supabase:** desde una rama que contiene este archivo, un `supabase db push` contra **Producción** propondría aplicar B1 antes de tiempo. No correr la CLI contra Producción sin autorización, y siempre con `--dry-run` primero.
+
+En esta carpeta quedan los archivos de apoyo: reversión, pruebas SQL y compatibilidad.
 
 **Autorización:** «Aclaración A1 y autorización de B1» (27/11/2026). Autoriza **preparar** las tres propuestas. Excluye `catalogo_vinos` y cualquier búsqueda externa.
 
@@ -8,7 +15,7 @@
 
 | Archivo | Qué es |
 |---|---|
-| `20261201000000_etapa7_4_conversacion.sql` | La migración propuesta (transaccional, con guardas) |
+| `../../migrations/20261201000000_etapa7_4_conversacion.sql` | La migración (transaccional, con guardas). Movida sin cambios desde esta carpeta |
 | `revertir_20261201000000.sql` | Reversión manual (no es una migración) |
 | `prueba_20261201000000.sql` | 61 pruebas SQL: privilegios, RLS, CHECKs, append-only, `qt_ai_usage`, cascada |
 | `compat_seed.sql`, `compat_snapshot.sql` | Filas preexistentes y su huella, para verificar que no cambian |
@@ -62,7 +69,9 @@ Guarda un turno por fila. Es append-only, igual que `recommendation_events`.
 
 `PGHOST=... PGPORT=... PGUSER=postgres ./supabase/tests/run_propuesta_7_4_b1.sh`
 
-El script verifica, en orden:
+El script arma la base con todas las migraciones de `supabase/migrations/` **salvo B1**, y aplica B1 una sola vez, por separado. Antes de empezar verifica el SHA-256 de B1 y que no quede una copia en esta carpeta.
+
+Después verifica, en orden:
 1. **Solo cambió lo previsto en los objetos existentes:**
    - baseline: se agregan `wines.tipo` y `wines_tipo_check`;
    - 7.1: cambia el CHECK de `mode` y se agrega la función `intel_turns_guard`.
@@ -75,14 +84,13 @@ El script verifica, en orden:
    - el ciclo aplicar → revertir queda limpio.
 5. **Compatibilidad:** las filas de vinos, sesiones, ítems y eventos no cambian, y `tipo` queda NULL.
 
-Además, `run_que_tomo_integracion.sh` acepta `QT_PROPUESTAS=<ruta>` para correr las 48 pruebas de integración vigentes con la propuesta aplicada.
+`run_que_tomo_integracion.sh` (y el resto de los scripts de integración) aplica todo `supabase/migrations/`, así que **ya incluye B1**: las 48 pruebas corren con B1 aplicada, igual que Dev. `QT_PROPUESTAS` sigue disponible para otras propuestas, pero rechaza cualquier archivo de `supabase/migrations/`, para no aplicarlo dos veces.
 
-## Aplicación (NO autorizada todavía)
+## Aplicación en Producción (NO autorizada todavía)
 
-Cuando se autorice:
+Cuando se autorice, con la publicación final:
 1. Respaldo (`claude/PROCEDIMIENTO_RESPALDO_V3.md`).
-2. Asignar el número definitivo y mover el archivo a `supabase/migrations/`.
-3. Aplicar en Supabase con el procedimiento de 7.1 o 7.2.
-4. Verificar con las consultas de huella.
+2. Aplicar en Supabase con el procedimiento usado en Dev (CLI con `--dry-run` primero), que conserva versión, nombre y sentencias.
+3. Verificar con las consultas de huella.
 
 Reversión: `revertir_20261201000000.sql`, más `supabase migration repair --status reverted <número>`.
