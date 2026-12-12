@@ -1,10 +1,11 @@
 // =============================================================================
 // Etapa 7.4 — B1: lectura del uso de IA para los límites.
 // =============================================================================
-// Lee con service_role la función public.qt_ai_usage() de la PROPUESTA de
-// migración B1 (supabase/propuestas/7_4_B1/). Hasta que la migración se
-// apruebe y aplique, la función no existe: la lectura falla y el llamador no
-// llama al modelo (evaluarCuota trata uso null como no disponible).
+// Lee con service_role la función public.qt_ai_usage() de la migración B1
+// (supabase/migrations/20261201000000_etapa7_4_conversacion.sql; aplicada en
+// Mi Cava Dev, todavía no en Producción). Donde la función no existe, la
+// lectura falla y el llamador no llama al modelo (evaluarCuota trata uso null
+// como no disponible).
 //
 //   qt_ai_usage(p_user_id, p_day_start, p_month_start) →
 //     user_turns_day     turnos del asistente con IA del usuario desde el

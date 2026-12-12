@@ -22,6 +22,11 @@
 //   evento          { accion: "evento", sesionId, tipo, ... }
 //                   (7.4-B4) Medición de beta; contrato en
 //                   _que-tomo/eventos.js. Idempotente; no altera la sesión.
+//   turno           { accion: "turno", sesionId?, texto?, puerta? }
+//                   (7.4-B2.1) Conversación de «¿Qué tomo?»: SalidaTurno v1,
+//                   permisos por intención (un viewer no recibe 403) y
+//                   registro atómico con qt_registrar_turno. Contrato en
+//                   _que-tomo/turno.js. No cambia las acciones anteriores.
 //   * Solo se atiende "cellar" («Elegir de mi cava»).
 //     "food" y "discovery" → 501 modo_no_disponible (7.5). Sin modo o con
 //     otro valor → 400 modo_invalido.
@@ -75,6 +80,8 @@ import {
   validarRefinamiento, filtrosDeSesion, acumularFiltro, temporalDeFiltros, contextoDeSesion,
   describirFiltros, revisionDe, MAX_INTENTOS_CONCURRENCIA,
 } from "./_que-tomo/refinamiento.js";
+import { validarTurno, leerRol, atenderTurno } from "./_que-tomo/turno.js";
+import { interpreteSinIA } from "./_que-tomo/interprete.js";
 
 // Límite para cuando el refinamiento acepte texto (bloque posterior). En
 // 7.4-B1 todo texto no vacío se rechaza antes de llegar a este límite.
@@ -84,7 +91,7 @@ const ROLES_CON_CAVA = ["admin", "editor"];
 export const MODOS_HABILITADOS = Object.freeze(["cellar"]);
 export const MODOS_POSTERGADOS = Object.freeze(["food", "discovery"]);
 export const TANDA_INICIAL = 1;
-export const ACCIONES = Object.freeze(["reservar", "quitar_reserva", "evento"]);
+export const ACCIONES = Object.freeze(["reservar", "quitar_reserva", "evento", "turno"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPCIONES_SERVIDOR = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 
@@ -105,12 +112,16 @@ function conTiempoLimite(promesa, ms) {
 //   motor        función del motor (por defecto MOTOR_ACTUAL = motorCellar)
 //   crearCliente createClient de supabase-js
 //   tiempoLimiteMotorMs
+//   interprete   intérprete de la acción «turno» (por defecto, sin IA)
+//   ahora        reloj (ms) para la regla de inactividad de la conversación
 export function crearHandler(deps = {}) {
   const {
     entorno = process.env,
     motor = MOTOR_ACTUAL,
     crearCliente = createClient,
     tiempoLimiteMotorMs = TIEMPO_LIMITE_MOTOR_MS,
+    interprete = interpreteSinIA,
+    ahora = () => Date.now(),
   } = deps;
 
   return async function handler(req, res) {
@@ -148,6 +159,33 @@ export function crearHandler(deps = {}) {
     const accion = req.body?.accion ?? null;
     if (accion !== null && !ACCIONES.includes(accion)) {
       return responder(res, 400, { error: "Acción no válida.", codigo: "accion_invalida" });
+    }
+
+    // 7.4-B2.1: conversación. Rol leído sin rechazar viewers: los permisos
+    // son por intención (turno.js).
+    if (accion === "turno") {
+      const v = validarTurno(req.body);
+      if (!v.ok) return responder(res, 400, { error: v.mensaje, codigo: v.codigo });
+      const rol = await leerRol(userClient, userId);
+      if (!rol.ok) return responder(res, rol.status, rol.cuerpo);
+      const r = await atenderTurno({
+        userClient,
+        admin: () => crearCliente(supabaseUrl, serviceKey, OPCIONES_SERVIDOR),
+        userId,
+        rol: rol.rol,
+        turno: v.turno,
+        interprete,
+        ahora,
+        prepararCava: (contexto, temporal) => {
+          try {
+            return prepararCellar(contexto, { temporal });
+          } catch {
+            return null;
+          }
+        },
+        correrMotorCava: (prep) => correrMotor(motor, prep, null, "cellar", tiempoLimiteMotorMs),
+      });
+      return responder(res, r.status, r.cuerpo);
     }
 
     // 7.4-B3: quitar una reserva no depende de una sesión (sirve desde la

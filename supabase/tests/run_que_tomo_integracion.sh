@@ -87,5 +87,9 @@ curl -fs "http://127.0.0.1:$PORT/" >/dev/null || { echo "PostgREST no arrancó:"
 echo "== PostgREST $("$POSTGREST_BIN" --version) en :$PORT sobre $DB"
 
 cd "$ROOT"
+# 7.4-B2.1: en secuencia (--test-concurrency=1): las pruebas comparan conteos
+# globales de sesiones e ítems, y turno.integracion (al final, con usuarios
+# propios) escribe en las mismas tablas.
 IT_REST_URL="http://127.0.0.1:$PORT" IT_JWT_SECRET="$SECRET" IT_DB="$DB" \
-  node --test tests/que-tomo/que_tomo.integracion.test.mjs tests/que-tomo/conocimiento.integracion.test.mjs
+  node --test --test-concurrency=1 tests/que-tomo/que_tomo.integracion.test.mjs tests/que-tomo/conocimiento.integracion.test.mjs \
+    tests/que-tomo/turno.integracion.test.mjs

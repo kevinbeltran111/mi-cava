@@ -57,10 +57,12 @@ base_nueva() {
   else
     "${PSQL[@]}" -d "$db" -f "$HERE/local_shim.sql"
   fi
-  # Todas las migraciones vigentes salvo B1, que este script aplica una sola
-  # vez y por separado. Si B1 ya estuviera aplicada, se aborta.
+  # Solo las migraciones ANTERIORES a B1 (orden por nombre = orden de
+  # versión): B1 la aplica este script una sola vez y por separado, y las
+  # posteriores (p. ej. B2.1) dependen de ella. Si B1 ya estuviera
+  # aplicada, se aborta.
   for f in "$ROOT"/supabase/migrations/*.sql; do
-    [[ "$(basename "$f")" == "$B1_NOMBRE" ]] && continue
+    [[ "$(basename "$f")" < "$B1_NOMBRE" ]] || continue
     "${PSQL[@]}" -d "$db" -f "$f"
   done
   [[ -z "$("${PSQL[@]}" -d "$db" -Atc "select to_regclass('public.recommendation_turns')")" ]] \

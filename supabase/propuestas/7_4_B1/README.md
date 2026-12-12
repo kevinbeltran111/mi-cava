@@ -69,7 +69,7 @@ Guarda un turno por fila. Es append-only, igual que `recommendation_events`.
 
 `PGHOST=... PGPORT=... PGUSER=postgres ./supabase/tests/run_propuesta_7_4_b1.sh`
 
-El script arma la base con todas las migraciones de `supabase/migrations/` **salvo B1**, y aplica B1 una sola vez, por separado. Antes de empezar verifica el SHA-256 de B1 y que no quede una copia en esta carpeta.
+El script arma la base solo con las migraciones de `supabase/migrations/` **anteriores a B1**, y aplica B1 una sola vez, por separado. Las posteriores (por ejemplo `20261212000000`, de B2.1) dependen de B1 y no intervienen en esta validación. Antes de empezar verifica el SHA-256 de B1 y que no quede una copia en esta carpeta.
 
 Después verifica, en orden:
 1. **Solo cambió lo previsto en los objetos existentes:**

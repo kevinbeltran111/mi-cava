@@ -116,3 +116,29 @@ test("presupuesto de llamadas por turno", () => {
   assert.equal(p.consumir(), false);
   assert.equal(p.usadas, 2);
 });
+
+// --- 7.4-B2.1: corte preventivo del tope global ----------------------------------
+
+test("cuota: corte preventivo al 95 % del tope global (94,99 % permite; 95 % y 100 % bloquean)", () => {
+  assert.equal(L.corteGlobalPorcentaje, 95);
+  const con = (usd) => evaluarCuota({ turnosUsuarioDia: 0, turnosUsuarioMes: 0, costoGlobalMesUsd: usd }, L);
+  assert.equal(con(47.495).permitido, true);
+  assert.equal(con(47.5).codigo, CODIGOS_CUOTA.GLOBAL);
+  assert.equal(con(50).codigo, CODIGOS_CUOTA.GLOBAL);
+  assert.equal(con(47.495).restante.usdGlobalMes, 2.505, "el restante se informa respecto del tope");
+});
+
+test("cuota: límites por usuario en su borde exacto, con el corte global vigente", () => {
+  assert.equal(evaluarCuota({ turnosUsuarioDia: 39, turnosUsuarioMes: 399, costoGlobalMesUsd: 0 }, L).permitido, true);
+  assert.equal(evaluarCuota({ turnosUsuarioDia: 40, turnosUsuarioMes: 399, costoGlobalMesUsd: 0 }, L).codigo, CODIGOS_CUOTA.USUARIO_DIA);
+  assert.equal(evaluarCuota({ turnosUsuarioDia: 0, turnosUsuarioMes: 400, costoGlobalMesUsd: 0 }, L).codigo, CODIGOS_CUOTA.USUARIO_MES);
+});
+
+test("configuración: QT_IA_CORTE_GLOBAL_PORCENTAJE entre 50 y 100; fuera de rango deshabilita la IA", () => {
+  assert.equal(leerConfiguracionIA({ ...ENTORNO_HABILITADO, QT_IA_CORTE_GLOBAL_PORCENTAJE: "90" }).limites.corteGlobalPorcentaje, 90);
+  for (const malo of ["49", "101", "95.5", "x"]) {
+    const c = leerConfiguracionIA({ ...ENTORNO_HABILITADO, QT_IA_CORTE_GLOBAL_PORCENTAJE: malo });
+    assert.equal(c.habilitada, false, malo);
+    assert.equal(c.motivo, MOTIVOS_DESHABILITADA.INVALIDA, malo);
+  }
+});

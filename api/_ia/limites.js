@@ -71,6 +71,14 @@ export function costoDeLlamada({ modelo, tokensEntrada = 0, tokensSalida = 0, to
 // uso: { turnosUsuarioDia, turnosUsuarioMes, costoGlobalMesUsd } | null
 // → { permitido: true, avisoGlobal, restante }
 // | { permitido: false, codigo, avisoGlobal }
+//
+// 7.4-B2.1: el tope global se corta en corteGlobalPorcentaje (default 95 %)
+// del tope. Es un corte PREVENTIVO, no una garantía absoluta: la cuota se
+// verifica antes de llamar al modelo y el costo real se conoce después, así
+// que los turnos con IA en curso al mismo tiempo pueden pasar el corte juntos
+// (exceso acotado por esa cantidad × el costo máximo de un turno). La barrera
+// externa es el límite de gasto de la consola del proveedor.
+// `restante.usdGlobalMes` se informa respecto del tope, no del corte.
 export function evaluarCuota(uso, limites) {
   const valido = (n) => Number.isFinite(n) && n >= 0;
   if (!uso || !valido(uso.turnosUsuarioDia) || !valido(uso.turnosUsuarioMes) || !valido(uso.costoGlobalMesUsd)) {
@@ -79,7 +87,8 @@ export function evaluarCuota(uso, limites) {
   const avisoGlobal = limites.topeGlobalMesUsd > 0
     ? uso.costoGlobalMesUsd >= (limites.topeGlobalMesUsd * limites.avisoGlobalPorcentaje) / 100
     : true;
-  if (uso.costoGlobalMesUsd >= limites.topeGlobalMesUsd) return { permitido: false, codigo: CODIGOS_CUOTA.GLOBAL, avisoGlobal };
+  const corte = Number.isFinite(limites.corteGlobalPorcentaje) ? limites.corteGlobalPorcentaje : 100;
+  if (uso.costoGlobalMesUsd >= (limites.topeGlobalMesUsd * corte) / 100) return { permitido: false, codigo: CODIGOS_CUOTA.GLOBAL, avisoGlobal };
   if (uso.turnosUsuarioMes >= limites.turnosUsuarioMes) return { permitido: false, codigo: CODIGOS_CUOTA.USUARIO_MES, avisoGlobal };
   if (uso.turnosUsuarioDia >= limites.turnosUsuarioDia) return { permitido: false, codigo: CODIGOS_CUOTA.USUARIO_DIA, avisoGlobal };
   return {

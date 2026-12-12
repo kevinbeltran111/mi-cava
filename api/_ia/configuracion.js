@@ -25,6 +25,9 @@
 //   QT_IA_TURNOS_USUARIO_MES         default 400
 //   QT_IA_TOPE_GLOBAL_MES_USD        default 50
 //   QT_IA_AVISO_GLOBAL_PORCENTAJE    default 80
+//   QT_IA_CORTE_GLOBAL_PORCENTAJE    default 95 (7.4-B2.1): corte PREVENTIVO del
+//                                    tope global; no es una garantía absoluta
+//                                    (ver limites.js → evaluarCuota)
 //   QT_IA_ZONA_HORARIA               default America/Argentina/Buenos_Aires
 // =============================================================================
 
@@ -48,6 +51,7 @@ export const LIMITES_POR_DEFECTO = Object.freeze({
   turnosUsuarioMes: 400,
   topeGlobalMesUsd: 50,
   avisoGlobalPorcentaje: 80,
+  corteGlobalPorcentaje: 95,
   zonaHoraria: "America/Argentina/Buenos_Aires",
 });
 
@@ -62,6 +66,7 @@ const NUMERICAS = [
   ["QT_IA_TURNOS_USUARIO_MES", "turnosUsuarioMes", 0, 100000, true],
   ["QT_IA_TOPE_GLOBAL_MES_USD", "topeGlobalMesUsd", 0, 10000, false],
   ["QT_IA_AVISO_GLOBAL_PORCENTAJE", "avisoGlobalPorcentaje", 1, 100, true],
+  ["QT_IA_CORTE_GLOBAL_PORCENTAJE", "corteGlobalPorcentaje", 50, 100, true],
 ];
 
 const MODELO = /^[A-Za-z0-9._:-]{1,100}$/;

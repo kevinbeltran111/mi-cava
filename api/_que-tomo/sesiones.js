@@ -263,6 +263,54 @@ export async function insertarEventos(admin, filas) {
 }
 
 // -----------------------------------------------------------------------------
+// 7.4-B2.1: turnos de la conversación.
+// -----------------------------------------------------------------------------
+
+// Últimos `n` turnos de una sesión, del más reciente al más viejo, con el
+// cliente DEL USUARIO (RLS: solo turnos de sesiones propias). Solo lo que
+// necesita el intérprete y la regla de inactividad: sin identificadores.
+export async function leerTurnos(cliente, sesionId, n) {
+  try {
+    const { data, error } = await cliente
+      .from("recommendation_turns")
+      .select("turn_no,role,content,door,created_at")
+      .eq("session_id", sesionId)
+      .order("turn_no", { ascending: false })
+      .limit(n);
+    if (error) return clasificarError(error, "No se pudo leer la conversación.");
+    return { ok: true, turnos: data || [] };
+  } catch (e) {
+    return clasificarError(e, "No se pudo leer la conversación.");
+  }
+}
+
+// Errores propios de qt_registrar_turno (SQLSTATE P0001, mensaje = código).
+export const ERRORES_TURNO = Object.freeze([
+  "qt_entrada_invalida", "qt_perfil_no_encontrado", "qt_sin_cava", "qt_sesion_no_encontrada",
+  "qt_sesion_inactiva", "qt_sesion_incompatible", "qt_turno_en_curso", "qt_items_invalidos",
+]);
+
+// Registra el intercambio completo con UNA llamada a qt_registrar_turno
+// (service_role): turno del usuario, contexto, ítems y turno del asistente
+// se guardan juntos o no se guarda nada.
+// → { ok: true, resultado } | { ok: false, codigo: <ERRORES_TURNO> | null, error }
+export async function registrarTurno(admin, datos) {
+  try {
+    const { data, error } = await admin.rpc("qt_registrar_turno", { p: datos });
+    if (error) {
+      const codigo = ERRORES_TURNO.find((c) => c === String(error.message || "").trim()) ?? null;
+      return { ...clasificarError(error, "No se pudo guardar la conversación."), codigo };
+    }
+    if (!data || typeof data !== "object" || typeof data.session_id !== "string") {
+      return { ...clasificarError({ code: "PGRST000" }, "No se pudo guardar la conversación."), codigo: null };
+    }
+    return { ok: true, resultado: data };
+  } catch (e) {
+    return { ...clasificarError(e, "No se pudo guardar la conversación."), codigo: null };
+  }
+}
+
+// -----------------------------------------------------------------------------
 // 7.4 — Medición de consultas sin candidatos (opción A de
 // supabase/propuestas/7_4_B4_medicion_sin_sesion.md, aprobada).
 // -----------------------------------------------------------------------------

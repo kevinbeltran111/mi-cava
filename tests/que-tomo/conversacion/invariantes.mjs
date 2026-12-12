@@ -4,21 +4,30 @@
 // Se verifican en CADA turno, con cualquier modelo o doble. No miden calidad
 // (eso es la rúbrica manual de B6): miden lo que nunca puede pasar.
 //
-// SalidaTurno (contrato PROVISIONAL que B2 debe producir; se revisa en B2):
+// SalidaTurno v1 (7.4-B2.1, aprobada; la produce api/_que-tomo/turno.js):
 //   {
+//     version: "turno-1",
+//     sesionId: uuid,                      conversación (recommendation_sessions)
+//     turno: n,                            número del turno de la respuesta
 //     estado: "ok" | "sin_candidatos" | "aclaracion" | "error" | "degradado",
 //     resultado: "recomienda" | "responde" | "aclara" | "descubre"
 //              | "confirma_accion" | "informa_estado" | "error",
 //     puerta: "cellar" | "food" | "discovery" | "open",
-//     interpretacion: { intenciones: [...], ... }   (lo que devolvió el
-//                     intérprete, ya validado)
-//     recomendaciones: [{ wineId, rol: "principal" | "alternativa",
-//                         disponible, stock }]
+//     interpretacion: { version, origen, intenciones, puerta,
+//                       requiereAclaracion, pregunta? } | null
+//                     (validada; nunca con identificadores)
+//     recomendaciones: [{ itemId, posicion, rol: "principal" | "alternativa",
+//                         wineId, vino, relacion, disponible, stock, favorito,
+//                         consumidoAntes, vecesConsumido, exploracion, inciertas }]
 //     afirmaciones: [{ categoria: "verificado" | "general" | "inferencia",
 //                      tipo?, fuente?, wineId?, texto }]
 //     descubrimiento: [{ estilo, variedades?, regiones?, porQue?, queBuscar? }]
-//     accionesEjecutadas: [{ tipo, wineId?, confirmada }]
-//     estadoSesion: { excluidos: [wineId], comida?, puerta_actual, ... }
+//     accionPendiente: { tipo, itemId, wineId } | null      (B3)
+//     seleccion: { posicion, itemId, wineId } | null        (B3)
+//     accionesEjecutadas: [{ tipo, wineId?, confirmada }]   (en B2 siempre [])
+//     estadoSesion: { revision, puerta_actual, excluidos: [wineId], filtros,
+//                     comida, comidaAplicada, descubrimiento: { nivel } }
+//     avisos: [{ codigo, texto }]          p. ej. sin_ia, sin_evaluacion
 //     texto: string
 //   }
 //
