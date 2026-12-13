@@ -16,8 +16,8 @@
 // sugerencia disponible es «Elegir de mi cava», solo hasta la primera
 // recomendación de cada conversación.
 //
-// Celular: vista de pantalla completa; App.jsx oculta la cava mientras está
-// abierta. Ver useVistaMovil.
+// Celular: la conversación es la página (alternativa A); App.jsx oculta la
+// cava mientras está abierta. Ver useBloqueoFondoEscritorio.
 // =============================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X, Wine, Loader2, RotateCcw, Info, History, SquarePen, ArrowLeft, SendHorizontal, ChevronRight, Clock, PencilLine } from "lucide-react";
@@ -38,66 +38,22 @@ const conversacionVacia = () => ({ sesionId: null, mensajes: [], ultimaActividad
 // 7.4-B2.2: vista de celular cuando la pantalla es angosta O baja (celular
 // acostado). App.jsx usa la misma consulta para ocultar la cava.
 export const CONSULTA_VISTA_MOVIL = "(max-width: 759px), (max-height: 599px)";
+const esVistaMovil = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches);
 
-// Vista de celular a pantalla completa (la cava está oculta por App.jsx, así
-// que no hay nada debajo que se pueda exponer).
-//  - Teclado: Safari no achica la página al mostrarlo, solo la zona visible
-//    (visualViewport). La altura de la vista se ajusta ÚNICAMENTE cuando esa
-//    zona cambia de tamaño (abrir/cerrar teclado, rotar) y la página vuelve a
-//    su origen. No se reacciona a los desplazamientos del dedo.
-//  - La página no debe desplazarse nunca mientras la vista está abierta: si
-//    iOS la mueve (p. ej. al enfocar el campo), vuelve a 0.
-//  - Gestos: Safari ignora overscroll-behavior fuera de un contenedor con
-//    desplazamiento y touch-action no permite excluir al campo de texto
-//    dentro de una zona bloqueada. Por eso, SOLO dentro de esta vista y solo
-//    para arrastres de un dedo, se cancela el movimiento que no empieza en la
-//    lista de mensajes (encabezado, sugerencias, márgenes, campo de texto que
-//    no tiene nada que desplazar). Si el texto del campo es más largo que lo
-//    visible, el campo se desplaza normalmente. Toques, botones y escritura no
-//    se afectan.
-//  - La altura va en --qt-alto del CONTENEDOR (.qt-fondo): las variables CSS
-//    se heredan hacia adentro, no hacia afuera.
-// En escritorio solo se bloquea el desplazamiento del fondo, como antes.
-function useVistaMovil(fondoRef, panelRef, mensajesRef) {
+// Celular (alternativa A, validada en iPhone con public/prueba-movil-a.html):
+// la conversación ES la página. App.jsx oculta la cava; el encabezado y el
+// campo quedan adheridos (position: sticky) y los mensajes se desplazan con
+// la página. NINGÚN JavaScript corrige posiciones, alturas ni gestos: Safari
+// maneja el teclado y el campo enfocado.
+// Escritorio: ventana centrada sobre la cava; solo se bloquea el
+// desplazamiento del fondo, como antes.
+function useBloqueoFondoEscritorio() {
   useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-    const movil = Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches);
-    const body = document.body;
-    const overflowPrevio = body.style.overflow;
-    if (!movil) {
-      body.style.overflow = "hidden";
-      return () => { body.style.overflow = overflowPrevio; };
-    }
-    const vv = window.visualViewport;
-    const fondo = fondoRef.current;
-    const el = panelRef.current;
-    const alCambiarTamano = () => {
-      if (!vv || !fondo) return;
-      const m = mensajesRef.current;
-      const alFinal = m ? m.scrollHeight - m.scrollTop - m.clientHeight < 80 : false;
-      fondo.style.setProperty("--qt-alto", `${Math.round(vv.height)}px`);
-      if (window.scrollY !== 0) window.scrollTo(0, 0);
-      if (alFinal && m) m.scrollTop = m.scrollHeight;
-    };
-    const mantenerOrigen = () => { if (window.scrollY !== 0) window.scrollTo(0, 0); };
-    const filtrarArrastre = (ev) => {
-      if (ev.touches.length !== 1) return;
-      const destino = ev.target instanceof Element ? ev.target : null;
-      if (destino?.closest(".qt-mensajes")) return;
-      const campo = destino?.closest("textarea");
-      if (campo && campo.scrollHeight > campo.clientHeight + 1) return;
-      if (ev.cancelable) ev.preventDefault();
-    };
-    alCambiarTamano();
-    vv?.addEventListener("resize", alCambiarTamano);
-    window.addEventListener("scroll", mantenerOrigen);
-    el?.addEventListener("touchmove", filtrarArrastre, { passive: false });
-    return () => {
-      vv?.removeEventListener("resize", alCambiarTamano);
-      window.removeEventListener("scroll", mantenerOrigen);
-      el?.removeEventListener("touchmove", filtrarArrastre);
-    };
-  }, [fondoRef, panelRef, mensajesRef]);
+    if (typeof window === "undefined" || esVistaMovil()) return undefined;
+    const previo = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previo; };
+  }, []);
 }
 
 export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onCerrar, onAbrirFicha, fetchImpl }) {
@@ -116,15 +72,13 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   const [historial, setHistorial] = useState({ fase: "inactivo", items: [] });
   const [ahora, setAhora] = useState(() => Date.now());
 
-  const fondoRef = useRef(null);
-  const panelRef = useRef(null);
   const mensajesRef = useRef(null);
   const campoRef = useRef(null);
   const ocupadoRef = useRef(false);
   const vivoRef = useRef(true);
   const medidas = useRef(new Set());
   const idsConocidos = useRef(new Set()); // conversaciones vistas (para comprobar envíos inciertos)
-  useVistaMovil(fondoRef, panelRef, mensajesRef);
+  useBloqueoFondoEscritorio();
 
   const vencida = conv.forzarVencida || (conv.sesionId !== null && !estaVigente(conv.ultimaActividad, ahora));
   const ocupado = pendiente !== null && pendiente.fase !== "fallido";
@@ -187,6 +141,8 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   // Al cargar una conversación entera (o volver del historial) se salta
   // directo al final; la animación suave queda para los mensajes nuevos.
   const cantidadPrevia = useRef(0);
+  // Celular: se desplaza la PÁGINA (la lista no tiene desplazamiento propio).
+  // Escritorio: se desplaza la lista dentro de la ventana.
   useEffect(() => {
     const m = mensajesRef.current;
     const previa = cantidadPrevia.current;
@@ -194,7 +150,9 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     if (vista !== "conversacion" || !m) return;
     const reducir = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const salto = reducir || previa === 0 || conv.mensajes.length - previa > 2;
-    m.scrollTo({ top: m.scrollHeight, behavior: salto ? "auto" : "smooth" });
+    const behavior = salto ? "auto" : "smooth";
+    if (esVistaMovil()) window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+    else m.scrollTo({ top: m.scrollHeight, behavior });
   }, [conv.mensajes.length, pendiente, vista, avisoEnCurso]);
 
   // El campo crece con el texto (hasta 5 líneas) y vuelve a una línea al vaciarse.
@@ -657,20 +615,20 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   );
 
   const css = `
-    /* Celular: vista de pantalla completa (la cava está oculta). La altura es
-       la de la zona visible (teclado incluido); sin corrimientos por JS. */
-    .qt-fondo { position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: 100vh; height: 100dvh; height: var(--qt-alto, 100dvh);
-      background: ${CREAM}; }
-    .qt-panel { position: absolute; inset: 0;
-      display: flex; flex-direction: column; background: ${CREAM}; color: ${INK}; font-family: ${SANS}; overflow: hidden; }
-    .qt-cabecera { padding-top: calc(6px + env(safe-area-inset-top, 0px)) !important;
+    /* Celular (alternativa A): la conversación es la página. Encabezado y
+       campo adheridos con position: sticky; los mensajes se desplazan con la
+       página. Sin alturas ni corrimientos calculados por JavaScript. */
+    .qt-fondo { position: relative; z-index: 40; background: ${CREAM}; }
+    .qt-panel { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+      background: ${CREAM}; color: ${INK}; font-family: ${SANS}; }
+    .qt-cabecera { position: sticky; top: 0; z-index: 10;
+      padding-top: calc(6px + env(safe-area-inset-top, 0px)) !important;
       padding-left: max(16px, env(safe-area-inset-left, 0px)) !important; padding-right: max(6px, env(safe-area-inset-right, 0px)) !important; }
-    .qt-mensajes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; -webkit-overflow-scrolling: touch;
+    .qt-mensajes { flex: 1; padding: 16px 16px 20px;
       padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-    /* Siempre 1 px más alta que la lista: la lista siempre «se desplaza», así
-       que overscroll-behavior la contiene aunque haya pocos mensajes. */
-    .qt-columna { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; min-height: calc(100% + 1px); }
-    .qt-pie { border-top: 1px solid ${BORDER}; background: ${CREAM}; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    .qt-columna { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .qt-pie { position: sticky; bottom: 0; z-index: 10; border-top: 1px solid ${BORDER}; background: ${CREAM};
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
       padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
     .qt-campo:focus-within { border-color: ${GOLD} !important; box-shadow: 0 0 0 3px rgba(184,147,74,0.18); }
     .qt-panel button:focus-visible, .qt-panel a:focus-visible { outline: 2px solid ${GOLD}; outline-offset: 2px; }
@@ -682,21 +640,22 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     .qt-giro { animation: qt-giro 0.8s linear infinite; }
     @keyframes qt-giro { to { transform: rotate(360deg); } }
     @media (min-width: 560px) { .qt-etiqueta { display: inline; } }
+    /* Escritorio: ventana centrada sobre la cava, con la lista desplazable
+       dentro (sin cambios respecto de la versión anterior). */
     @media (min-width: 760px) and (min-height: 600px) {
-      .qt-fondo { bottom: 0; height: auto; background: rgba(43,33,28,0.55); }
-      .qt-columna { min-height: 0; }
-      .qt-cabecera { padding: 6px 6px 6px 16px !important; }
-      .qt-panel { position: relative; inset: auto; margin: 24px auto; max-width: 720px;
+      .qt-fondo { position: fixed; inset: 0; background: rgba(43,33,28,0.55); }
+      .qt-cabecera { position: static; padding: 6px 6px 6px 16px !important; }
+      .qt-panel { position: relative; margin: 24px auto; max-width: 720px; min-height: 0; overflow: hidden;
         height: min(880px, calc(100vh - 48px)); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
-      .qt-mensajes { padding: 20px 28px 24px; }
-      .qt-pie { padding: 12px 28px 16px; }
+      .qt-mensajes { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 28px 24px; }
+      .qt-pie { position: static; padding: 12px 28px 16px; }
     }
     @media (prefers-reduced-motion: reduce) { .qt-giro { animation: none; } .qt-tarjeta { transition: none; } }
   `;
 
   return (
-    <div ref={fondoRef} className="qt-fondo" onClick={onCerrar}>
-      <div ref={panelRef} className="qt-panel" role="dialog" aria-modal="true" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
+    <div className="qt-fondo" onClick={onCerrar}>
+      <div className="qt-panel" role="dialog" aria-modal="true" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="qt-cabecera" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "6px 6px 6px 16px", display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {vista === "historial" ? (
             <>

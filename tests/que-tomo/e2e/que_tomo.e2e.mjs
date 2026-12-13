@@ -412,46 +412,61 @@ async function arrastrar(page, x, y, dy) {
   return page.evaluate(() => window.__qtMov);
 }
 const estadoVista = (page) => page.evaluate(() => {
-  const p = document.querySelector(".qt-panel").getBoundingClientRect();
-  const m = document.querySelector(".qt-mensajes");
-  return { scrollY: window.scrollY, offsetTop: Math.round(window.visualViewport.offsetTop), panelTop: Math.round(p.top), panelAlto: Math.round(p.height), lista: Math.round(m.scrollTop) };
+  const c = document.querySelector(".qt-cabecera").getBoundingClientRect();
+  const pie = document.querySelector(".qt-pie").getBoundingClientRect();
+  return { scrollY: Math.round(window.scrollY), cabecera: Math.round(c.top), pieAbajo: Math.round(pie.bottom), alto: window.innerHeight,
+    cava: [...document.querySelectorAll("[data-cava]")].map((el) => getComputedStyle(el).display).join(",") };
 });
 const centro = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 
-test("celular, gestos: arrastrar sobre el encabezado, las sugerencias, el campo o un espacio vacío no mueve nada", async () => {
+// 7.4-B2.2, alternativa A (validada en iPhone con public/prueba-movil-a.html):
+// la conversación es la página; encabezado y campo adheridos (sticky); nada
+// se cancela ni se recoloca por JavaScript.
+test("celular: estructura de la alternativa A (igual que el prototipo validado)", async () => {
+  const { page, context } = await abrirApp(CAVA());
+  await abrirQueTomo(page);
+  const estilos = await page.evaluate(() => {
+    const cs = (sel) => getComputedStyle(document.querySelector(sel));
+    return {
+      cabecera: cs(".qt-cabecera").position, pie: cs(".qt-pie").position, lista: cs(".qt-mensajes").overflowY,
+      fondo: cs(".qt-fondo").position, alturaVar: cs(".qt-fondo").getPropertyValue("--qt-alto"), transform: cs(".qt-panel").transform,
+      body: document.body.style.position + "|" + document.body.style.overflow,
+    };
+  });
+  assert.deepEqual(estilos, { cabecera: "sticky", pie: "sticky", lista: "visible", fondo: "relative", alturaVar: "", transform: "none", body: "|" });
+  await context.close();
+});
+
+test("celular, gestos: nada se cancela; encabezado y campo siguen adheridos y la cava nunca aparece", async () => {
   const { page, context } = await abrirApp(muchosVinos());
-  // Control: el mismo gesto SÍ desplaza la cava (el simulador funciona).
+  // Control: el simulador táctil desplaza la cava.
   await page.getByText("Vino de relleno 8").first().waitFor();
   await arrastrar(page, 195, 600, -400);
   assert.ok((await page.evaluate(() => window.scrollY)) > 100, "control: el gesto desplaza la cava");
   await page.evaluate(() => window.scrollTo(0, 0));
   await abrirQueTomo(page);
   await page.getByTestId("bienvenida").waitFor();
-  const inicial = await estadoVista(page);
-  assert.deepEqual([inicial.scrollY, inicial.offsetTop, inicial.panelTop, inicial.panelAlto], [0, 0, 0, 844]);
   const zonas = [
     ["encabezado", page.locator(".qt-cabecera h2")],
     ["sugerencias", page.locator(".qt-sugerencia")],
     ["campo vacío", page.getByLabel("Tu mensaje")],
-    ["espacio vacío de la lista", page.getByTestId("bienvenida")],
+    ["espacio vacío", page.getByTestId("bienvenida")],
   ];
   for (const [nombre, loc] of zonas) {
     const [x, y] = await centro(loc);
     for (const dy of [-300, 300]) {
       const mov = await arrastrar(page, x, y, dy);
-      if (nombre !== "espacio vacío de la lista") assert.ok(mov.total > 0 && mov.cancelados === mov.total, `${nombre}: el arrastre se cancela (${JSON.stringify(mov)})`);
-      else assert.equal(mov.cancelados, 0, "la lista no se cancela: la contiene overscroll-behavior");
+      assert.equal(mov.cancelados, 0, `${nombre}: ningún gesto se cancela (${JSON.stringify(mov)})`);
       const e = await estadoVista(page);
-      assert.deepEqual([e.scrollY, e.offsetTop, e.panelTop, e.panelAlto], [0, 0, 0, 844], `${nombre} (${dy})`);
+      assert.deepEqual([e.cabecera, e.pieAbajo, e.cava], [0, e.alto, "none,none"], `${nombre} (${dy})`);
     }
   }
-  // Tocar sigue funcionando después de los gestos.
   await page.getByRole("button", { name: "Elegir de mi cava" }).click();
   await page.getByTestId("rec-principal").waitFor();
   await context.close();
 });
 
-test("celular, gestos: una conversación larga se desplaza con el dedo y el encabezado y el campo no se mueven", async () => {
+test("celular, gestos: una conversación larga se desplaza con la página; encabezado y campo quedan adheridos", async () => {
   const { page, context } = await abrirApp(CAVA());
   await abrirQueTomo(page);
   await page.getByRole("button", { name: "Elegir de mi cava" }).click();
@@ -464,78 +479,43 @@ test("celular, gestos: una conversación larga se desplaza con el dedo y el enca
   }
   await page.waitForTimeout(400);
   const alFinal = await estadoVista(page);
-  assert.ok(alFinal.lista > 300, "la lista quedó al final");
-  const cabecera = await page.locator(".qt-cabecera").boundingBox();
-  const campo = await page.getByLabel("Tu mensaje").boundingBox();
-  const [x, y] = await centro(page.locator(".qt-mensajes"));
-  const mov = await arrastrar(page, x, y, 400); // dedo hacia abajo: sube la conversación
-  assert.equal(mov.cancelados, 0, "el arrastre en la lista no se cancela");
+  assert.ok(alFinal.scrollY > 300, `la página quedó al final (${alFinal.scrollY})`);
+  assert.ok(await page.getByText("cuatro", { exact: true }).isVisible(), "el último mensaje se ve");
+  const [x, y] = await centro(page.locator(".qt-mensajes .qt-columna").first());
+  const mov = await arrastrar(page, x, Math.min(y, 500), 400);
+  assert.equal(mov.cancelados, 0);
   const arriba = await estadoVista(page);
-  assert.ok(arriba.lista < alFinal.lista - 150, `la lista se desplazó (${alFinal.lista} → ${arriba.lista})`);
-  assert.deepEqual([arriba.scrollY, arriba.offsetTop, arriba.panelTop], [0, 0, 0], "la página no se movió");
-  assert.deepEqual(await page.locator(".qt-cabecera").boundingBox(), cabecera, "encabezado estable");
-  assert.deepEqual(await page.getByLabel("Tu mensaje").boundingBox(), campo, "campo estable");
-  // Un texto largo en el campo (más líneas que las visibles) sí se desplaza.
+  assert.ok(arriba.scrollY < alFinal.scrollY - 150, `se desplazó la página (${alFinal.scrollY} → ${arriba.scrollY})`);
+  assert.deepEqual([arriba.cabecera, arriba.pieAbajo], [0, arriba.alto], "encabezado arriba y campo abajo");
+  // Campo con texto largo: se puede arrastrar y seleccionar.
   await page.getByLabel("Tu mensaje").fill(Array.from({ length: 12 }, (_, i) => `línea ${i + 1}`).join("\n"));
   const [cx, cy] = await centro(page.getByLabel("Tu mensaje"));
-  const movCampo = await arrastrar(page, cx, cy, 80);
-  assert.equal(movCampo.cancelados, 0, "el campo con texto largo no se bloquea");
-  // Escribir y seleccionar siguen funcionando.
+  assert.equal((await arrastrar(page, cx, cy, 80)).cancelados, 0);
   await page.getByLabel("Tu mensaje").fill("texto para seleccionar");
   await page.getByLabel("Tu mensaje").selectText();
   assert.equal(await page.evaluate(() => { const t = document.getElementById("qt-mensaje"); return t.value.slice(t.selectionStart, t.selectionEnd); }), "texto para seleccionar");
   await context.close();
 });
 
-test("celular: la ventana sigue a la zona visible al achicarse (teclado) y recupera la altura al volver", async () => {
+test("celular: con el teclado simulado y al rotar, el encabezado y el campo siguen visibles; al cerrar vuelve a la normalidad", async () => {
   const { page, context } = await abrirApp(CAVA());
   await abrirQueTomo(page);
   await page.getByRole("button", { name: "Elegir de mi cava" }).click();
   await page.getByTestId("rec-principal").waitFor();
-  await page.waitForTimeout(500);
-  const medir = () => page.evaluate(() => {
-    const p = document.querySelector(".qt-panel").getBoundingClientRect();
+  const visible = () => page.evaluate(() => {
     const c = document.querySelector(".qt-cabecera").getBoundingClientRect();
     const campo = document.getElementById("qt-mensaje").getBoundingClientRect();
-    const m = document.querySelector(".qt-mensajes");
-    // La altura tiene que venir de --qt-alto en el contenedor (en Safari,
-    // 100dvh NO se achica con el teclado; en Chrome sí, y escondería el error).
-    const variable = parseInt(getComputedStyle(document.querySelector(".qt-fondo")).getPropertyValue("--qt-alto"), 10);
-    return { alto: Math.round(p.height), top: Math.round(p.top), cabecera: Math.round(c.top), campoAbajo: Math.round(campo.bottom),
-      alFinal: m.scrollHeight - m.scrollTop - m.clientHeight < 2, vv: Math.round(window.visualViewport.height), scrollY: window.scrollY, variable };
+    return { cabecera: Math.round(c.top), campoArriba: Math.round(campo.top), campoAbajo: Math.round(campo.bottom), vv: Math.round(window.visualViewport.height) };
   });
-  const antes = await medir();
-  assert.deepEqual([antes.alto, antes.top, antes.cabecera], [844, 0, 0]);
   await page.getByLabel("Tu mensaje").focus();
-  // Simula el teclado: la zona visible pasa a 500 px.
-  await page.setViewportSize({ width: 390, height: 500 });
-  await page.waitForTimeout(600);
-  const conTeclado = await medir();
-  assert.equal(conTeclado.alto, conTeclado.vv, "la ventana ocupa exactamente la zona visible");
-  assert.equal(conTeclado.variable, conTeclado.vv, "la altura la fija --qt-alto del contenedor");
-  assert.equal(conTeclado.cabecera, 0, "encabezado estable arriba");
-  assert.ok(conTeclado.campoAbajo <= conTeclado.vv, "campo de escritura dentro de la zona visible");
-  assert.equal(conTeclado.alFinal, true, "sigue viendo el último mensaje");
-  assert.equal(conTeclado.scrollY, 0, "la página de fondo no se desplazó");
-  await foto(page, "celular-09-zona-visible-reducida");
-  await page.getByLabel("Tu mensaje").blur();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(600);
-  const despues = await medir();
-  assert.deepEqual([despues.alto, despues.top, despues.cabecera, despues.variable], [844, 0, 0, 844], "recupera la altura completa");
-  // Rotación.
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.waitForTimeout(600);
-  const girado = await medir();
-  assert.deepEqual([girado.alto, girado.top, girado.cabecera], [girado.vv, 0, 0], "acostado: diseño de celular a pantalla completa");
-  assert.ok(girado.campoAbajo <= girado.vv);
-  // Acostado y con teclado.
-  await page.getByLabel("Tu mensaje").focus();
-  await page.setViewportSize({ width: 844, height: 220 });
-  await page.waitForTimeout(600);
-  const giradoTeclado = await medir();
-  assert.equal(giradoTeclado.alto, giradoTeclado.vv);
-  assert.ok(giradoTeclado.campoAbajo <= giradoTeclado.vv, "campo visible también acostado con teclado");
+  for (const [ancho, alto, caso] of [[390, 500, "teclado"], [390, 844, "sin teclado"], [844, 390, "acostado"], [844, 220, "acostado con teclado"], [390, 844, "de vuelta"]]) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.waitForTimeout(400);
+    const v = await visible();
+    assert.equal(v.cabecera, 0, `${caso}: encabezado arriba`);
+    assert.ok(v.campoArriba >= 0 && v.campoAbajo <= v.vv, `${caso}: campo dentro de la zona visible (${JSON.stringify(v)})`);
+    if (caso === "teclado") await foto(page, "celular-09-zona-visible-reducida");
+  }
   await context.close();
 });
 
