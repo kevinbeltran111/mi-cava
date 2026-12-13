@@ -20,6 +20,16 @@ export const AVISO_VIGENCIA = "La conversación se cierra tras 2 horas sin activ
 // descubrimiento llegan en B4 y B5.
 export const SUGERENCIAS = Object.freeze([{ puerta: "cellar", etiqueta: "Elegir de mi cava" }]);
 
+// 7.4-B2.2: la sugerencia inicial se ofrece mientras la conversación no
+// recibió ninguna recomendación. Una vez que la hubo (en vivo o al recuperar
+// la conversación), desaparece: repetirla devolvería los mismos vinos. En una
+// conversación nueva vuelve a estar. Si se usó y no hubo recomendaciones (p.
+// ej. cava sin botellas), sigue disponible.
+export function sugerenciasDisponibles(mensajes) {
+  const huboRecomendacion = (mensajes || []).some((m) => m.rol === "asistente" && (m.recomendaciones || []).length > 0);
+  return huboRecomendacion ? [] : SUGERENCIAS;
+}
+
 const ETIQUETA_PUERTA = Object.freeze({
   cellar: "Elegir de mi cava",
   food: "Acompañar una comida",

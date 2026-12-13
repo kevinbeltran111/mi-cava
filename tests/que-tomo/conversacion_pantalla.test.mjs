@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   VIGENCIA_MS, AVISO_VIGENCIA, SUGERENCIAS, estaVigente, msHastaVencer, tituloDeConversacion, fechaLegible,
   resumirConversaciones, mensajesDesdeBase, mensajesDesdeSalida, clasificarRespuesta, mensajeDeFalla,
-  RESULTADO_ENVIO, envioGuardado, conversacionCreadaPorEnvio, estadoActualDeVino,
+  RESULTADO_ENVIO, envioGuardado, conversacionCreadaPorEnvio, estadoActualDeVino, sugerenciasDisponibles,
 } from "../../src/que-tomo/conversacion.js";
 import { leerHistorial, leerConversacion } from "../../src/que-tomo/conversacionDatos.js";
 import { enviarTurno } from "../../src/que-tomo/api.js";
@@ -52,6 +52,21 @@ test("vigencia: la misma regla de 2 horas que el servidor", () => {
 
 test("sugerencias: solo capacidades disponibles (la cava)", () => {
   assert.deepEqual(SUGERENCIAS.map((s) => s.puerta), ["cellar"]);
+});
+
+test("sugerencia inicial: hasta la primera recomendación; vuelve en una conversación nueva", () => {
+  const conRecs = (n) => ({ rol: "asistente", texto: "x", recomendaciones: Array.from({ length: n }, (_, i) => ({ itemId: `i${i}` })) });
+  assert.deepEqual(sugerenciasDisponibles([]).map((s) => s.puerta), ["cellar"], "conversación nueva");
+  assert.deepEqual(sugerenciasDisponibles([{ rol: "usuario", texto: "hola" }, conRecs(0)]).map((s) => s.puerta), ["cellar"], "texto sin recomendación");
+  assert.deepEqual(sugerenciasDisponibles([{ rol: "usuario", etiqueta: "Elegir de mi cava" }, conRecs(0)]).map((s) => s.puerta), ["cellar"], "se usó sin recomendaciones (cava sin botellas)");
+  assert.deepEqual(sugerenciasDisponibles([{ rol: "usuario" }, conRecs(3)]), [], "después de recomendar");
+  assert.deepEqual(sugerenciasDisponibles([{ rol: "usuario" }, conRecs(1), { rol: "usuario", texto: "otra" }, conRecs(0)]), [], "no reaparece");
+  // Recuperada desde la base con ítems: tampoco.
+  const recuperada = mensajesDesdeBase(
+    [{ id: "t1", turn_no: 1, role: "user", content: null, door: "cellar" }, { id: "t2", turn_no: 2, role: "assistant", content: "Intro", door: "cellar", batch_no: 1, status: "ok" }],
+    [{ id: "i1", batch_no: 1, position: 1, wine_id: "w", wine_identity: { nombre: "A" }, signals: {}, grounding: { explicacion: "E" } }],
+  );
+  assert.deepEqual(sugerenciasDisponibles(recuperada), []);
 });
 
 test("título: primer mensaje escrito o la sugerencia usada, recortado sin cortar palabras", () => {

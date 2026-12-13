@@ -13,7 +13,11 @@
 // Las tarjetas abren la ficha habitual del vino POR ENCIMA de esta pantalla
 // (WineModal, zIndex 50 > 40): al cerrarla, la conversación sigue intacta.
 // Sin IA (B2.5) el texto libre recibe una respuesta informativa: la única
-// sugerencia disponible es «Elegir de mi cava».
+// sugerencia disponible es «Elegir de mi cava», solo hasta la primera
+// recomendación de cada conversación.
+//
+// Celular: fondo opaco, página de fondo fija mientras está abierto y ventana
+// ajustada a la zona visible (teclado). Ver useVentanaEstable.
 // =============================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X, Wine, Loader2, RotateCcw, Info, History, SquarePen, ArrowLeft, SendHorizontal, ChevronRight, Clock, PencilLine } from "lucide-react";
@@ -22,7 +26,7 @@ import { leerHistorial, leerConversacion } from "./conversacionDatos.js";
 import {
   AVISO_VIGENCIA, SUGERENCIAS, MAX_TEXTO, RESULTADO_ENVIO, estaVigente, msHastaVencer, resumirConversaciones, fechaLegible,
   mensajesDesdeBase, mensajesDesdeSalida, clasificarRespuesta, mensajeDeFalla, envioGuardado, conversacionCreadaPorEnvio,
-  estadoActualDeVino,
+  estadoActualDeVino, sugerenciasDisponibles,
 } from "./conversacion.js";
 
 // Antes de comprobar un envío incierto se espera un momento: si el servidor
@@ -31,22 +35,70 @@ const ESPERA_COMPROBACION_MS = 2500;
 
 const conversacionVacia = () => ({ sesionId: null, mensajes: [], ultimaActividad: null, forzarVencida: false });
 
-// Altura visible real (teclado del celular incluido) para que el campo de
-// escritura nunca quede tapado. En escritorio la ignora el CSS.
-function useViewportVisible(ref) {
+// 7.4-B2.2: diseño de celular cuando la pantalla es angosta O baja (celular
+// acostado), el mismo criterio que el CSS. En escritorio solo se bloquea el
+// desplazamiento del fondo, como antes.
+const CONSULTA_MOVIL = "(max-width: 759px), (max-height: 599px)";
+
+// Ventana estable con el teclado del celular (Safari/iOS y Android):
+//  - la página de fondo queda FIJA en su posición mientras «¿Qué tomo?» está
+//    abierto (iOS desplaza la página para mostrar el campo enfocado aunque el
+//    body tenga overflow: hidden) y vuelve exactamente al mismo lugar al
+//    cerrar;
+//  - la ventana ocupa la zona visible (visualViewport): altura y corrimiento
+//    se aplican una vez por cuadro (requestAnimationFrame) y se vuelven a
+//    medir al rotar y al entrar o salir del campo, porque iOS avisa tarde y
+//    no siempre en el mismo orden;
+//  - si la persona estaba al final de los mensajes, sigue viendo el último
+//    cuando la zona visible cambia.
+function useVentanaEstable(panelRef, mensajesRef) {
   useEffect(() => {
-    const vv = typeof window !== "undefined" ? window.visualViewport : null;
-    const el = ref.current;
-    if (!vv || !el) return undefined;
+    if (typeof window === "undefined") return undefined;
+    const movil = Boolean(window.matchMedia?.(CONSULTA_MOVIL).matches);
+    const body = document.body;
+    const previo = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width, overflow: body.style.overflow };
+    const y = window.scrollY || 0;
+    if (movil) {
+      Object.assign(body.style, { position: "fixed", top: `-${y}px`, left: "0", right: "0", width: "100%", overflow: "hidden" });
+    } else {
+      body.style.overflow = "hidden";
+    }
+
+    const vv = window.visualViewport;
+    let cuadro = 0;
+    const esperas = [];
     const aplicar = () => {
+      cuadro = 0;
+      const el = panelRef.current;
+      if (!vv || !el) return;
+      const m = mensajesRef.current;
+      const alFinal = m ? m.scrollHeight - m.scrollTop - m.clientHeight < 80 : false;
       el.style.setProperty("--qt-alto", `${Math.round(vv.height)}px`);
       el.style.setProperty("--qt-top", `${Math.round(vv.offsetTop)}px`);
+      if (alFinal && m) m.scrollTop = m.scrollHeight;
     };
+    const programar = () => { if (!cuadro) cuadro = window.requestAnimationFrame(aplicar); };
+    const reMedir = () => { programar(); esperas.push(setTimeout(programar, 120), setTimeout(programar, 400)); };
     aplicar();
-    vv.addEventListener("resize", aplicar);
-    vv.addEventListener("scroll", aplicar);
-    return () => { vv.removeEventListener("resize", aplicar); vv.removeEventListener("scroll", aplicar); };
-  }, [ref]);
+    vv?.addEventListener("resize", programar);
+    vv?.addEventListener("scroll", programar);
+    window.addEventListener("resize", programar);
+    window.addEventListener("orientationchange", reMedir);
+    document.addEventListener("focusin", reMedir);
+    document.addEventListener("focusout", reMedir);
+    return () => {
+      vv?.removeEventListener("resize", programar);
+      vv?.removeEventListener("scroll", programar);
+      window.removeEventListener("resize", programar);
+      window.removeEventListener("orientationchange", reMedir);
+      document.removeEventListener("focusin", reMedir);
+      document.removeEventListener("focusout", reMedir);
+      if (cuadro) window.cancelAnimationFrame(cuadro);
+      esperas.forEach(clearTimeout);
+      Object.assign(body.style, previo);
+      if (movil) window.scrollTo(0, y);
+    };
+  }, [panelRef, mensajesRef]);
 }
 
 export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onCerrar, onAbrirFicha, fetchImpl }) {
@@ -66,13 +118,13 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   const [ahora, setAhora] = useState(() => Date.now());
 
   const panelRef = useRef(null);
-  const finRef = useRef(null);
+  const mensajesRef = useRef(null);
   const campoRef = useRef(null);
   const ocupadoRef = useRef(false);
   const vivoRef = useRef(true);
   const medidas = useRef(new Set());
   const idsConocidos = useRef(new Set()); // conversaciones vistas (para comprobar envíos inciertos)
-  useViewportVisible(panelRef);
+  useVentanaEstable(panelRef, mensajesRef);
 
   const vencida = conv.forzarVencida || (conv.sesionId !== null && !estaVigente(conv.ultimaActividad, ahora));
   const ocupado = pendiente !== null && pendiente.fase !== "fallido";
@@ -114,9 +166,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   useEffect(() => {
     vivoRef.current = true;
     cargarInicio();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { vivoRef.current = false; document.body.style.overflow = overflow; };
+    return () => { vivoRef.current = false; };
   }, [cargarInicio]);
 
   // Vencimiento en vivo: al cumplirse las 2 horas, o al volver a la pestaña.
@@ -132,11 +182,19 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     return () => document.removeEventListener("visibilitychange", alVolver);
   }, []);
 
-  // Desplazamiento al último mensaje.
+  // Desplazamiento al último mensaje, solo DENTRO de la lista (scrollIntoView
+  // movía también la página de fondo).
+  // Al cargar una conversación entera (o volver del historial) se salta
+  // directo al final; la animación suave queda para los mensajes nuevos.
+  const cantidadPrevia = useRef(0);
   useEffect(() => {
-    if (vista !== "conversacion") return;
+    const m = mensajesRef.current;
+    const previa = cantidadPrevia.current;
+    cantidadPrevia.current = conv.mensajes.length;
+    if (vista !== "conversacion" || !m) return;
     const reducir = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    finRef.current?.scrollIntoView({ block: "end", behavior: reducir ? "auto" : "smooth" });
+    const salto = reducir || previa === 0 || conv.mensajes.length - previa > 2;
+    m.scrollTo({ top: m.scrollHeight, behavior: salto ? "auto" : "smooth" });
   }, [conv.mensajes.length, pendiente, vista, avisoEnCurso]);
 
   // El campo crece con el texto (hasta 5 líneas) y vuelve a una línea al vaciarse.
@@ -457,10 +515,11 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
 
   // ------------------------------------------------------------------ vistas
   const nuevaVacia = conv.sesionId === null && conv.mensajes.length === 0 && !pendiente;
+  const sugerencias = sugerenciasDisponibles(conv.mensajes);
 
   const vistaConversacion = (
     <>
-      <div className="qt-mensajes" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación">
+      <div ref={mensajesRef} className="qt-mensajes" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación">
         <div className="qt-columna">
           <p data-testid="aviso-vigencia" style={{ margin: 0, display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, lineHeight: 1.45, color: MUTED }}>
             <Clock size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" /> {AVISO_VIGENCIA}
@@ -502,7 +561,6 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
           {carga.fase === "lista" && conv.mensajes.map((m) => <Mensaje key={m.id} m={m} sesionId={conv.sesionId} />)}
           {carga.fase === "lista" && pendiente && <Pendiente />}
           {avisoEnCurso && <div data-testid="aviso-en-curso" role="status" style={caja(BORDEAUX, CARD_BG)}>{avisoEnCurso}</div>}
-          <div ref={finRef} />
         </div>
       </div>
 
@@ -521,14 +579,16 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
           onSubmit={(ev) => { ev.preventDefault(); enviar({ texto: borrador }); }}
         >
           <div className="qt-columna" style={{ gap: 8 }}>
+            {sugerencias.length > 0 && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} aria-label="Sugerencias">
-              {SUGERENCIAS.map((s) => (
+              {sugerencias.map((s) => (
                 <button key={s.puerta} type="button" disabled={ocupado} onClick={() => enviar({ puerta: s.puerta })} className="qt-sugerencia"
                   style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 36, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD_SOFT}`, background: CARD_BG, color: BORDEAUX, fontSize: 13.5, fontWeight: 600, cursor: ocupado ? "default" : "pointer", opacity: ocupado ? 0.55 : 1, fontFamily: SANS }}>
                   <Wine size={14} aria-hidden="true" /> {s.etiqueta}
                 </button>
               ))}
             </div>
+            )}
             <div style={{ display: "flex", alignItems: "flex-end", gap: 8, background: CARD_BG, border: `1px solid ${BORDER}`, borderRadius: 16, padding: "6px 6px 6px 14px" }} className="qt-campo">
               <label htmlFor="qt-mensaje" style={sr}>Tu mensaje</label>
               <textarea
@@ -597,8 +657,11 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   );
 
   const css = `
-    .qt-fondo { position: fixed; inset: 0; z-index: 40; background: rgba(43,33,28,0.55); }
-    .qt-panel { position: absolute; left: 0; right: 0; top: var(--qt-top, 0px); height: 100vh; height: var(--qt-alto, 100dvh);
+    /* Celular: fondo OPACO (nunca se ve la cava detrás) y ventana fija a la
+       zona visible; el corrimiento del teclado se aplica con transform. */
+    .qt-fondo { position: fixed; inset: 0; z-index: 40; background: ${CREAM}; overscroll-behavior: contain; }
+    .qt-panel { position: fixed; left: 0; right: 0; top: 0; height: 100vh; height: var(--qt-alto, 100dvh);
+      transform: translate3d(0, var(--qt-top, 0px), 0); overscroll-behavior: contain;
       display: flex; flex-direction: column; background: ${CREAM}; color: ${INK}; font-family: ${SANS}; overflow: hidden; }
     .qt-mensajes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; -webkit-overflow-scrolling: touch; }
     .qt-columna { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
@@ -613,8 +676,9 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     .qt-giro { animation: qt-giro 0.8s linear infinite; }
     @keyframes qt-giro { to { transform: rotate(360deg); } }
     @media (min-width: 560px) { .qt-etiqueta { display: inline; } }
-    @media (min-width: 760px) {
-      .qt-panel { position: relative; top: auto; left: auto; right: auto; margin: 24px auto; max-width: 720px;
+    @media (min-width: 760px) and (min-height: 600px) {
+      .qt-fondo { background: rgba(43,33,28,0.55); }
+      .qt-panel { position: relative; top: auto; left: auto; right: auto; transform: none; margin: 24px auto; max-width: 720px;
         height: min(880px, calc(100vh - 48px)); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
       .qt-mensajes { padding: 20px 28px 24px; }
       .qt-pie { padding: 12px 28px 16px; }

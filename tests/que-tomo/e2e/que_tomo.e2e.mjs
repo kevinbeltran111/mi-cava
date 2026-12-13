@@ -303,3 +303,144 @@ test("lectura del historial con error: se avisa y se puede reintentar (no se pre
   await page.getByTestId("aviso-lectura").waitFor({ state: "detached" });
   await context.close();
 });
+
+// --- 7.4-B2.2, correcciones posteriores al Preview ------------------------------------
+
+// Abre «¿Qué tomo?» sin que Playwright desplace la página hasta el botón (para
+// medir que la cava conserva su posición).
+async function abrirSinDesplazar(page) {
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("¿Qué tomo?")).click());
+  await page.getByRole("dialog", { name: "¿Qué tomo?" }).waitFor();
+  await page.getByTestId("estado-cargando").waitFor({ state: "detached" });
+}
+const sugerenciasVisibles = (page) => page.getByRole("dialog", { name: "¿Qué tomo?" }).locator(".qt-sugerencia").count();
+const muchosVinos = () => {
+  const extra = Array.from({ length: 8 }, (_, i) => ({ id: v(20 + i), nombre: `Vino de relleno ${i + 1}`, bodega: "Bodega Relleno", varietal: "Bonarda", anada: 2018, stock: 0 }));
+  return CAVA({ vinos: [...Object.values(VINOS).map((w) => ({ ...w })), ...extra] });
+};
+
+test("sugerencia inicial: desaparece tras la primera recomendación, no vuelve al recuperar y reaparece en una conversación nueva", async () => {
+  const { page, context } = await abrirApp(CAVA());
+  await abrirQueTomo(page);
+  assert.equal(await sugerenciasVisibles(page), 1);
+  // Empezar con texto no la consume (no hubo recomendación).
+  await page.getByLabel("Tu mensaje").fill("hola");
+  await page.getByLabel("Tu mensaje").press("Enter");
+  await page.getByTestId("msg-asistente").waitFor();
+  assert.equal(await sugerenciasVisibles(page), 1, "sigue disponible si no hubo recomendación");
+  await page.getByRole("button", { name: "Elegir de mi cava" }).click();
+  await page.getByTestId("rec-principal").waitFor();
+  assert.equal(await sugerenciasVisibles(page), 0, "desaparece tras recomendar");
+  // Recuperada: tampoco aparece.
+  await page.getByRole("button", { name: "Cerrar" }).last().click();
+  await abrirQueTomo(page);
+  await page.getByTestId("rec-principal").waitFor();
+  assert.equal(await sugerenciasVisibles(page), 0, "no reaparece al recuperar");
+  await foto(page, "celular-08-sin-sugerencia-tras-recomendar");
+  // Conversación nueva: vuelve.
+  await page.getByTestId("nueva-conversacion").click();
+  await page.getByTestId("bienvenida").waitFor();
+  assert.equal(await sugerenciasVisibles(page), 1, "vuelve en una conversación nueva");
+  await context.close();
+});
+
+test("texto fijo al escribir: solo menciona lo disponible", async () => {
+  const { page, context } = await abrirApp(CAVA());
+  await abrirQueTomo(page);
+  await page.getByLabel("Tu mensaje").fill("¿Qué abro hoy?");
+  await page.getByLabel("Tu mensaje").press("Enter");
+  const texto = await page.getByTestId("msg-asistente").last().innerText();
+  assert.match(texto, /Todavía no puedo interpretar mensajes escritos\. Por ahora puedo elegir una botella de tu cava con la opción «Elegir de mi cava», al comienzo de cada conversación\./);
+  assert.doesNotMatch(texto, /comida|sorprend/i);
+  await context.close();
+});
+
+test("celular: fondo opaco, página de fondo fija y la cava vuelve a su posición (también tras abrir una ficha)", async () => {
+  const { page, context } = await abrirApp(muchosVinos());
+  await page.getByText("Vino de relleno 8").first().waitFor();
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const y = await page.evaluate(() => window.scrollY);
+  assert.ok(y > 300, `la cava tiene desplazamiento (${y})`);
+  await abrirSinDesplazar(page);
+  assert.equal(await page.locator(".qt-fondo").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(246, 239, 228)", "fondo opaco");
+  assert.deepEqual(await page.evaluate(() => [document.body.style.position, document.body.style.top]), ["fixed", `-${600}px`]);
+  await page.getByRole("button", { name: "Elegir de mi cava" }).click();
+  await page.getByTestId("rec-principal").waitFor();
+  await page.getByTestId("rec-principal").click();
+  await page.getByRole("button", { name: "Editar vino" }).waitFor();
+  await page.locator('button[aria-label="Cerrar"]').first().click();
+  await page.getByRole("button", { name: "Editar vino" }).waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.body.style.position), "fixed", "sigue fija con la ficha cerrada");
+  await page.getByRole("button", { name: "Cerrar" }).last().click();
+  await page.getByRole("dialog", { name: "¿Qué tomo?" }).waitFor({ state: "detached" });
+  assert.deepEqual(await page.evaluate(() => [window.scrollY, document.body.style.position, document.body.style.top]), [y, "", ""], "misma posición y estilos restaurados");
+  await context.close();
+});
+
+test("celular: la ventana sigue a la zona visible al achicarse (teclado) y recupera la altura al volver", async () => {
+  const { page, context } = await abrirApp(CAVA());
+  await abrirQueTomo(page);
+  await page.getByRole("button", { name: "Elegir de mi cava" }).click();
+  await page.getByTestId("rec-principal").waitFor();
+  await page.waitForTimeout(500);
+  const medir = () => page.evaluate(() => {
+    const p = document.querySelector(".qt-panel").getBoundingClientRect();
+    const c = document.querySelector(".qt-cabecera").getBoundingClientRect();
+    const campo = document.getElementById("qt-mensaje").getBoundingClientRect();
+    const m = document.querySelector(".qt-mensajes");
+    return { alto: Math.round(p.height), top: Math.round(p.top), cabecera: Math.round(c.top), campoAbajo: Math.round(campo.bottom),
+      alFinal: m.scrollHeight - m.scrollTop - m.clientHeight < 2, vv: Math.round(window.visualViewport.height), scrollY: window.scrollY };
+  });
+  const antes = await medir();
+  assert.deepEqual([antes.alto, antes.top, antes.cabecera], [844, 0, 0]);
+  await page.getByLabel("Tu mensaje").focus();
+  // Simula el teclado: la zona visible pasa a 500 px.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.waitForTimeout(600);
+  const conTeclado = await medir();
+  assert.equal(conTeclado.alto, conTeclado.vv, "la ventana ocupa exactamente la zona visible");
+  assert.equal(conTeclado.cabecera, 0, "encabezado estable arriba");
+  assert.ok(conTeclado.campoAbajo <= conTeclado.vv, "campo de escritura dentro de la zona visible");
+  assert.equal(conTeclado.alFinal, true, "sigue viendo el último mensaje");
+  assert.equal(conTeclado.scrollY, 0, "la página de fondo no se desplazó");
+  await foto(page, "celular-09-zona-visible-reducida");
+  await page.getByLabel("Tu mensaje").blur();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(600);
+  const despues = await medir();
+  assert.deepEqual([despues.alto, despues.top, despues.cabecera], [844, 0, 0], "recupera la altura completa");
+  // Rotación.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(600);
+  const girado = await medir();
+  assert.deepEqual([girado.alto, girado.top, girado.cabecera], [girado.vv, 0, 0], "acostado: diseño de celular a pantalla completa");
+  assert.ok(girado.campoAbajo <= girado.vv);
+  // Acostado y con teclado.
+  await page.getByLabel("Tu mensaje").focus();
+  await page.setViewportSize({ width: 844, height: 220 });
+  await page.waitForTimeout(600);
+  const giradoTeclado = await medir();
+  assert.equal(giradoTeclado.alto, giradoTeclado.vv);
+  assert.ok(giradoTeclado.campoAbajo <= giradoTeclado.vv, "campo visible también acostado con teclado");
+  await context.close();
+});
+
+test("escritorio sin regresión: fondo translúcido, sin fijar la página y la ventana no la desplaza al recibir mensajes", async () => {
+  const { page, context } = await abrirApp(muchosVinos(), ESCRITORIO);
+  await page.getByText("Vino de relleno 8").first().waitFor();
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const y = await page.evaluate(() => window.scrollY);
+  assert.ok(y > 0);
+  await abrirSinDesplazar(page);
+  assert.equal(await page.locator(".qt-fondo").evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(43, 33, 28, 0.55)");
+  assert.deepEqual(await page.evaluate(() => [document.body.style.position, document.body.style.overflow]), ["", "hidden"]);
+  const panel = await page.locator(".qt-panel").boundingBox();
+  assert.deepEqual([Math.round(panel.width), Math.round(panel.x)], [720, 280], "panel centrado de 720 px");
+  await page.getByRole("button", { name: "Elegir de mi cava" }).click();
+  await page.getByTestId("rec-principal").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.scrollY), y, "la página de fondo no se movió");
+  await page.getByRole("button", { name: "Cerrar" }).last().click();
+  assert.deepEqual(await page.evaluate(() => [window.scrollY, document.body.style.overflow]), [y, ""]);
+  await context.close();
+});

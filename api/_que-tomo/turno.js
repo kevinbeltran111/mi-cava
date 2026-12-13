@@ -55,7 +55,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES_CON_CAVA = ["admin", "editor"];
 
 export const TEXTOS = Object.freeze({
-  degradado: "Todavía no puedo interpretar mensajes escritos. Podés elegir una de las opciones: «Elegir de mi cava», «Acompañar una comida» o «Quiero que me sorprendas».",
+  // 7.4-B2.2 (P1): solo menciona lo disponible; la sugerencia «Elegir de mi
+  // cava» se ofrece al comienzo de cada conversación.
+  degradado: "Todavía no puedo interpretar mensajes escritos. Por ahora puedo elegir una botella de tu cava con la opción «Elegir de mi cava», al comienzo de cada conversación.",
   sinCava: "Tu cuenta no tiene una cava propia, así que no puedo elegir entre tus botellas.",
   comidaNoDisponible: "«Acompañar una comida» todavía no está disponible.",
   descubrirNoDisponible: "«Quiero que me sorprendas» todavía no está disponible.",

@@ -176,6 +176,9 @@ test("texto sin IA: degradado informativo, sin recomendaciones; el texto queda r
   assert.deepEqual(r.cuerpo.recomendaciones, []);
   assert.deepEqual(r.cuerpo.avisos.map((a) => a.codigo), ["sin_ia"]);
   assert.equal(r.cuerpo.texto, TEXTOS.degradado);
+  // 7.4-B2.2 (P1): solo menciona capacidades disponibles.
+  assert.equal(TEXTOS.degradado, "Todavía no puedo interpretar mensajes escritos. Por ahora puedo elegir una botella de tu cava con la opción «Elegir de mi cava», al comienzo de cada conversación.");
+  assert.doesNotMatch(TEXTOS.degradado, /Acompañar una comida|Quiero que me sorprendas|comida|sorprend/i);
   const [sesion] = base.tablas.recommendation_sessions;
   assert.deepEqual([sesion.mode, sesion.initial_input], ["open", "¿Qué abro hoy?"]);
   const t = turnosDe(base, sesion.id);
