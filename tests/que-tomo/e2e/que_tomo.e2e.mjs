@@ -112,6 +112,12 @@ for (const [nombrePerfil, perfil] of [["celular", CELULAR], ["escritorio", ESCRI
     await page.getByRole("heading", { level: 2, name: alternativa }).first().waitFor();
     await esperar(() => base.tablas.recommendation_events.some((e) => e.event_type === "selected"));
     await foto(page, `${nombrePerfil}-03-ficha-encima`);
+    // Cierre B2.2: «¿Qué tomo?» conserva rol y título, pero sin aria-modal,
+    // para que VoiceOver no restrinja la navegación y llegue a la ficha abierta
+    // desde la conversación (la ficha se dibuja fuera de la ventana).
+    assert.equal(await page.getByRole("dialog", { name: "¿Qué tomo?" }).getAttribute("aria-modal"), null, "sin aria-modal");
+    assert.equal(await page.locator("[aria-modal]").count(), 0, "ninguna ventana modal declarada encima de la ficha");
+    await page.getByRole("button", { name: "Editar vino" }).waitFor({ state: "visible" });
     await page.locator('button[aria-label="Cerrar"]').first().click();
     await page.getByRole("button", { name: "Editar vino" }).waitFor({ state: "detached" });
     assert.equal(await page.getByRole("dialog", { name: "¿Qué tomo?" }).innerText(), antes, "la conversación quedó intacta");
@@ -419,7 +425,7 @@ const estadoVista = (page) => page.evaluate(() => {
 });
 const centro = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 
-// 7.4-B2.2, alternativa A (validada en iPhone con public/prueba-movil-a.html):
+// 7.4-B2.2, alternativa A (validada en iPhone con un prototipo aislado, ya retirado):
 // la conversación es la página; encabezado y campo adheridos (sticky); nada
 // se cancela ni se recoloca por JavaScript.
 test("celular: estructura de la alternativa A (igual que el prototipo validado)", async () => {

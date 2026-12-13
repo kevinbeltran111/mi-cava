@@ -40,7 +40,7 @@ const conversacionVacia = () => ({ sesionId: null, mensajes: [], ultimaActividad
 export const CONSULTA_VISTA_MOVIL = "(max-width: 759px), (max-height: 599px)";
 const esVistaMovil = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches);
 
-// Celular (alternativa A, validada en iPhone con public/prueba-movil-a.html):
+// Celular (alternativa A, validada en iPhone con un prototipo aislado, ya retirado):
 // la conversación ES la página. App.jsx oculta la cava; el encabezado y el
 // campo quedan adheridos (position: sticky) y los mensajes se desplazan con
 // la página. NINGÚN JavaScript corrige posiciones, alturas ni gestos: Safari
@@ -655,7 +655,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
 
   return (
     <div className="qt-fondo" onClick={onCerrar}>
-      <div className="qt-panel" role="dialog" aria-modal="true" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
+      <div className="qt-panel" role="dialog" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="qt-cabecera" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "6px 6px 6px 16px", display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {vista === "historial" ? (
             <>
