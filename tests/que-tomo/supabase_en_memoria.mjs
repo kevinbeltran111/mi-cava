@@ -225,6 +225,8 @@ function clienteFalso(tablas, escrituras, { admin, control }) {
         select(c) { cols = c; return q; },
         eq(k, v) { filtros.push([k, v]); return q; },
         is(k, v) { filtros.push([k, v]); return q; },
+        // 7.4-B2.2: filtro «in» (lectura del historial).
+        in(k, valores) { filtros.push([k, { en: new Set(valores) }]); return q; },
         order(col, opciones = {}) { orden = { col, asc: opciones.ascending !== false }; return q; },
         limit(n) { limite = n; return q; },
         range(a, b) { rango = [a, b]; return q; },
@@ -265,7 +267,7 @@ function clienteFalso(tablas, escrituras, { admin, control }) {
           if (b.faltan === 0) b.liberar();
           await b.abierta;
         }
-        let coinciden = t.filter((f) => filtros.every(([k, v]) => valorDe(f, k) === v));
+        let coinciden = t.filter((f) => filtros.every(([k, v]) => (v && v.en instanceof Set ? v.en.has(valorDe(f, k)) : valorDe(f, k) === v)));
         if (!admin && op === "select" && tabla === "recommendation_sessions") coinciden = coinciden.filter((f) => f.user_id === USUARIO);
         if (!admin && op === "select" && (tabla === "recommendation_items" || tabla === "recommendation_turns")) {
           const propias = new Set(tablas.recommendation_sessions.filter((x) => x.user_id === USUARIO).map((x) => x.id));

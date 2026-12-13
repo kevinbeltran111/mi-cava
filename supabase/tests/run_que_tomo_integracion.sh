@@ -89,7 +89,8 @@ echo "== PostgREST $("$POSTGREST_BIN" --version) en :$PORT sobre $DB"
 cd "$ROOT"
 # 7.4-B2.1: en secuencia (--test-concurrency=1): las pruebas comparan conteos
 # globales de sesiones e ítems, y turno.integracion (al final, con usuarios
-# propios) escribe en las mismas tablas.
+# propios) escribe en las mismas tablas. 7.4-B2.2: conversacion.integracion
+# (lectura de la app con RLS real) va última, también con usuarios propios.
 IT_REST_URL="http://127.0.0.1:$PORT" IT_JWT_SECRET="$SECRET" IT_DB="$DB" \
   node --test --test-concurrency=1 tests/que-tomo/que_tomo.integracion.test.mjs tests/que-tomo/conocimiento.integracion.test.mjs \
-    tests/que-tomo/turno.integracion.test.mjs
+    tests/que-tomo/turno.integracion.test.mjs tests/que-tomo/conversacion.integracion.test.mjs

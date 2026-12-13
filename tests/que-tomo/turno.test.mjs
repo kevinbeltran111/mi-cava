@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { crearHandler } from "../../api/que-tomo.js";
-import { validarTurno, VERSION_SALIDA_TURNO, TEXTOS, INACTIVIDAD_MS } from "../../api/_que-tomo/turno.js";
+import { validarTurno, VERSION_SALIDA_TURNO, TEXTOS, INACTIVIDAD_MS, introDeRecomendacion } from "../../api/_que-tomo/turno.js";
 import {
   interpretar, validarInterpretacion, interpretacionDeChip, interpreteSinIA, MOTIVOS_DEGRADADO,
 } from "../../api/_que-tomo/interprete.js";
@@ -137,7 +137,11 @@ test("chip «Elegir de mi cava»: recomienda, SalidaTurno v1 completa y un inter
   assert.ok(s.afirmaciones.length && s.afirmaciones.every((a) => a.categoria === "verificado"));
   assert.deepEqual([s.descubrimiento, s.accionPendiente, s.seleccion, s.accionesEjecutadas, s.avisos], [[], null, null, [], []]);
   assert.deepEqual(s.estadoSesion, { revision: 1, puerta_actual: "cellar", excluidos: [], filtros: [], comida: null, comidaAplicada: false, descubrimiento: { nivel: 1 } });
-  assert.match(s.texto, /^Te propongo PRUEBA Malbec Reserva\./);
+  // 7.4-B2.2 (B): introducción breve, sin nombres ni explicaciones.
+  assert.equal(s.texto, introDeRecomendacion(s.recomendaciones.length));
+  assert.ok(!s.recomendaciones.some((x) => s.texto.includes(x.vino.nombre)), "el texto no repite los vinos");
+  // 7.4-B2.2 (A): explicación individual, no vacía.
+  assert.ok(s.recomendaciones.every((x) => typeof x.explicacion === "string" && x.explicacion.trim().length > 0));
   assert.deepEqual(verificarInvariantes(s, { perfil: PERFIL_INV }), []);
 
   const [sesion] = base.tablas.recommendation_sessions;
@@ -149,6 +153,19 @@ test("chip «Elegir de mi cava»: recomienda, SalidaTurno v1 completa y un inter
   assert.equal(t[1].status, "ok");
   assert.equal(base.tablas.recommendation_items.length, s.recomendaciones.length);
   assert.deepEqual(base.escrituras.map((w) => w.tabla).sort(), ["recommendation_items", "recommendation_sessions", "recommendation_turns"]);
+  // 7.4-B2.2 (C): la explicación presentada queda guardada junto a su evidencia.
+  for (const rec of s.recomendaciones) {
+    const item = base.tablas.recommendation_items.find((i) => i.id === rec.itemId);
+    assert.equal(item.grounding.explicacion, rec.explicacion);
+    assert.ok(Array.isArray(item.grounding.afirmaciones) && item.grounding.afirmaciones.length > 0, "se conserva la evidencia");
+  }
+  assert.equal(t[1].content, s.texto, "se guarda la introducción presentada");
+});
+
+test("7.4-B2.2: introducción según la cantidad de recomendaciones", () => {
+  assert.equal(introDeRecomendacion(1), "Esta es la botella de tu cava que te propongo.");
+  assert.equal(introDeRecomendacion(2), "Te propongo esta botella de tu cava, y una alternativa por si preferís otra.");
+  assert.equal(introDeRecomendacion(3), "Te propongo esta botella de tu cava, y dos alternativas por si preferís otra.");
 });
 
 test("texto sin IA: degradado informativo, sin recomendaciones; el texto queda registrado sin interpretación", async () => {

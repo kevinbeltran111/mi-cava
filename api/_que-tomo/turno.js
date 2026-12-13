@@ -23,6 +23,13 @@
 // Acciones (abrir, reservar, registrar consumo): en B2.1 nunca se ejecutan
 // desde el turno; accionesEjecutadas siempre vacío.
 //
+// 7.4-B2.2 (cambios aditivos, compatibles con SalidaTurno v1):
+//   A. cada recomendación trae su `explicacion`;
+//   B. el texto del asistente que recomienda es una introducción breve, sin
+//      nombres ni explicaciones (las muestran las tarjetas);
+//   C. la explicación presentada se guarda en recommendation_items.grounding
+//      (`explicacion`), junto a la evidencia, para el historial.
+//
 // Fuera de B2.1: preferencias positivas, exclusiones y referencias (B3),
 // comida (B4), descubrimiento (B5), preguntas enológicas (B2.4), evaluación
 // del encaje (B2.3) y la IA real (B2.5).
@@ -172,7 +179,9 @@ export async function atenderTurno(deps) {
       wine_id: x.candidato.wineId,
       wine_identity: x.candidato.identidad,
       signals: x.signals ?? {},
-      grounding: x.grounding ?? null,
+      // 7.4-B2.2 (C): la explicación que se presentó queda junto a su
+      // evidencia, para que el historial muestre exactamente lo que se vio.
+      grounding: explicacionPresentada(x),
     })),
   };
   const w = await registrarTurno(admin(), datos);
@@ -200,6 +209,8 @@ export async function atenderTurno(deps) {
         rol: x.posicion === 1 ? "principal" : "alternativa",
         wineId: x.candidato.wineId,
         vino: x.candidato.identidad,
+        // 7.4-B2.2 (A): explicación individual de cada vino.
+        explicacion: x.explicacion,
         relacion: x.relationship,
         disponible: x.candidato.disponibilidad.disponible,
         stock: x.candidato.disponibilidad.stock,
@@ -221,6 +232,20 @@ export async function atenderTurno(deps) {
       texto: r.texto,
     },
   };
+}
+
+// 7.4-B2.2 (B): introducción del asistente cuando recomienda. No nombra vinos
+// ni repite explicaciones: eso lo muestra cada recomendación.
+export function introDeRecomendacion(cantidad) {
+  if (cantidad <= 1) return "Esta es la botella de tu cava que te propongo.";
+  return `Te propongo esta botella de tu cava, y ${cantidad === 2 ? "una alternativa" : "dos alternativas"} por si preferís otra.`;
+}
+
+// 7.4-B2.2 (C): grounding del ítem con la explicación presentada. Se guarda en
+// la columna jsonb existente (recommendation_items.grounding), sin migración.
+function explicacionPresentada(x) {
+  const base = x.grounding && typeof x.grounding === "object" && !Array.isArray(x.grounding) ? x.grounding : {};
+  return { ...base, explicacion: x.explicacion };
 }
 
 // Texto libre sin interpretación (IA desactivada o salida inválida).
@@ -291,10 +316,9 @@ async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCav
     wineId: x.candidato.wineId,
     texto: textoDeAfirmacion(a),
   })));
-  const [p, ...alt] = recs;
-  const texto = [`Te propongo ${p.candidato.identidad.nombre}. ${p.explicacion}`]
-    .concat(alt.map((x) => `Otra opción: ${x.candidato.identidad.nombre}. ${x.explicacion}`))
-    .join(" ");
+  // 7.4-B2.2 (B): introducción breve. Nombres y explicaciones van en cada
+  // recomendación (tarjetas), sin repetirlos en el texto.
+  const texto = introDeRecomendacion(recs.length);
   return {
     estado: "ok",
     resultado: "recomienda",

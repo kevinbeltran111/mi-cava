@@ -29,7 +29,10 @@ import { supabase } from "./supabaseClient";
 import { Onboarding, InvitacionOnboarding, MisPreferencias } from "./onboarding/Onboarding.jsx";
 import { CARGA, ESTADOS, PASOS, leerPreferencias, omitirOnboarding, pasoParaReanudar } from "./onboarding/preferencias.js";
 import { decidirOnboarding, rolConCava, lecturaConTiempoLimite, escrituraConTiempoLimite } from "./onboarding/flujo.js";
-import { ElegirDeMiCava } from "./que-tomo/ElegirDeMiCava.jsx";
+// 7.4-B2.2: «¿Qué tomo?» conversacional reemplaza el acceso a «Elegir de mi
+// cava». El código anterior (que-tomo/ElegirDeMiCava.jsx) se conserva sin
+// acceso desde la navegación.
+import { QueTomo } from "./que-tomo/QueTomo.jsx";
 import { leerReservaDeVino, quitarReserva } from "./que-tomo/api.js";
 
 // Expone el cliente para poder probar cosas desde la consola del navegador
@@ -2780,7 +2783,7 @@ export default function App() {
   const [invitacionOcupada, setInvitacionOcupada] = useState(false);
   const [showPreferencias, setShowPreferencias] = useState(false);
   // 7.4-B4: «Elegir de mi cava» y la apertura pedida desde una recomendación.
-  const [showElegir, setShowElegir] = useState(false);
+  const [showQueTomo, setShowQueTomo] = useState(false);
   const [aperturaPendiente, setAperturaPendiente] = useState(null); // { wineId, alConfirmar }
   const prefsSeqRef = useRef(0);
   const prefsUserId = session?.user?.id ?? null;
@@ -3504,10 +3507,10 @@ export default function App() {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {hasCava && (
               <button
-                onClick={() => setShowElegir(true)}
+                onClick={() => setShowQueTomo(true)}
                 style={{ display: "flex", alignItems: "center", gap: 8, background: "transparent", color: CREAM, border: `1px solid ${GOLD}`, borderRadius: 8, padding: "12px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
               >
-                <Wine size={17} /> Elegir de mi cava
+                <Wine size={17} /> ¿Qué tomo?
               </button>
             )}
             {isAdmin && (
@@ -3754,20 +3757,20 @@ export default function App() {
         />
       )}
 
-      {showElegir && hasCava && (
-        <ElegirDeMiCava
+      {showQueTomo && hasCava && (
+        <QueTomo
           accessToken={session.access_token}
+          client={supabase}
+          userId={session.user.id}
           tema={TEMA}
           vinos={wines}
           Botella={BottlePlaceholder}
-          onCerrar={() => { setShowElegir(false); setAperturaPendiente(null); }}
-          onAgregarVino={() => { setShowElegir(false); setEditing(null); setShowForm(true); }}
-          onAbrirBotella={(wineId, { alConfirmar }) => {
+          onCerrar={() => setShowQueTomo(false)}
+          // La ficha se abre POR ENCIMA (WineModal, zIndex 50): «¿Qué tomo?»
+          // sigue montado y conserva la conversación al volver.
+          onAbrirFicha={(wineId) => {
             const vino = wines.find((w) => w.id === wineId);
-            if (!vino) return;
-            setAperturaPendiente({ wineId, alConfirmar });
-            setEditing(vino);
-            setShowForm(true);
+            if (vino) handleOpenWine(vino);
           }}
         />
       )}

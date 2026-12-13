@@ -40,13 +40,40 @@ function filtrar(filas, params) {
     if (RESERVADOS.has(k)) return true;
     if (v.startsWith("eq.")) return String(valorDe(f, k) ?? "") === v.slice(3) && valorDe(f, k) !== null;
     if (v === "is.null") return valorDe(f, k) === null || valorDe(f, k) === undefined;
+    // 7.4-B2.2: col=in.(a,b) (lectura del historial).
+    if (v.startsWith("in.(") && v.endsWith(")")) {
+      const valores = v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, ""));
+      return valores.includes(String(valorDe(f, k) ?? ""));
+    }
     return true;
   }));
 }
 
+// 7.4-B2.2: order=col.asc,col2.desc y limit=n.
+function ordenarYLimitar(filas, params) {
+  let r = [...filas];
+  const orden = params.get("order");
+  if (orden) {
+    const claves = orden.split(",").map((x) => { const [col, dir] = x.split("."); return { col, asc: dir !== "desc" }; });
+    r.sort((a, b) => {
+      for (const { col, asc } of claves) {
+        if (a[col] < b[col]) return asc ? -1 : 1;
+        if (a[col] > b[col]) return asc ? 1 : -1;
+      }
+      return 0;
+    });
+  }
+  const limite = Number(params.get("limit"));
+  if (Number.isInteger(limite) && limite > 0) r = r.slice(0, limite);
+  return r;
+}
+
 export function iniciarServidor({ dist, puerto = 0 }) {
   let base = null;
-  const control = { retrasoApiMs: 0, fallasApi: 0, llamadasApi: [] };
+  // 7.4-B2.2: perderRespuestas (el handler procesa, pero la respuesta "se
+  // pierde": 504 sin cuerpo JSON) y respuestasForzadas (se responde sin llamar
+  // al handler: { status, cuerpo }), solo para la acción «turno».
+  const control = { retrasoApiMs: 0, fallasApi: 0, llamadasApi: [], perderRespuestas: 0, respuestasForzadas: [] };
 
   const handlerDe = () => crearHandler({ entorno: ENTORNO, crearCliente: base.crearCliente, motor: motorCellar });
 
@@ -59,8 +86,18 @@ export function iniciarServidor({ dist, puerto = 0 }) {
       res.writeHead(503, { "content-type": "application/json" });
       return res.end(JSON.stringify({ error: "Servicio no disponible (falla simulada)", codigo: "contexto_no_disponible" }));
     }
+    if (body.accion === "turno" && control.respuestasForzadas.length) {
+      const f = control.respuestasForzadas.shift();
+      res.writeHead(f.status, { "content-type": "application/json" });
+      return res.end(JSON.stringify(f.cuerpo));
+    }
     const r = { codigo: 200, cuerpo: null, status(c) { this.codigo = c; return this; }, json(b) { this.cuerpo = b; return this; } };
     await handlerDe()({ method: "POST", headers: { authorization: req.headers.authorization }, body }, r);
+    if (body.accion === "turno" && control.perderRespuestas > 0) {
+      control.perderRespuestas -= 1;
+      res.writeHead(504, { "content-type": "text/plain" });
+      return res.end("An error occurred with your deployment");
+    }
     res.writeHead(r.codigo, { "content-type": "application/json" });
     res.end(JSON.stringify(r.cuerpo));
   }
@@ -86,8 +123,9 @@ export function iniciarServidor({ dist, puerto = 0 }) {
       return enviar(201, []);
     }
     const propias = new Set(t.recommendation_sessions.filter((x) => x.user_id === USUARIO).map((x) => x.id));
-    let filas = (t[tabla] || []).filter((f) => (tabla === "profiles" ? f.id === USUARIO : tabla === "recommendation_items" ? propias.has(f.session_id) : f.user_id === undefined || f.user_id === USUARIO));
-    filas = filtrar(filas, url.searchParams);
+    const porSesion = tabla === "recommendation_items" || tabla === "recommendation_turns";
+    let filas = (t[tabla] || []).filter((f) => (tabla === "profiles" ? f.id === USUARIO : porSesion ? propias.has(f.session_id) : f.user_id === undefined || f.user_id === USUARIO));
+    filas = ordenarYLimitar(filtrar(filas, url.searchParams), url.searchParams);
     if (tabla === "wines") filas = filas.map((w) => ({ ...w, foto_url: w.foto_url ?? null, profiles: { nombre: "Kevin" }, ratings: [] }));
     if (tabla === "profiles") filas = filas.map((p) => ({ nombre: "Kevin", ...p }));
     const objeto = String(req.headers.accept || "").includes("vnd.pgrst.object");
@@ -118,7 +156,7 @@ export function iniciarServidor({ dist, puerto = 0 }) {
   return new Promise((ok) => servidor.listen(puerto, "127.0.0.1", () => ok({
     url: `http://127.0.0.1:${servidor.address().port}`,
     puerto: servidor.address().port,
-    usar(b) { base = b; control.llamadasApi.length = 0; control.retrasoApiMs = 0; control.fallasApi = 0; },
+    usar(b) { base = b; control.llamadasApi.length = 0; control.retrasoApiMs = 0; control.fallasApi = 0; control.perderRespuestas = 0; control.respuestasForzadas.length = 0; },
     control,
     cerrar: () => new Promise((r) => servidor.close(r)),
   })));

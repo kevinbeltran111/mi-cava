@@ -32,6 +32,16 @@ export const reservarVino = (token, sesionId, itemId, o) =>
 
 export const quitarReserva = (token, wineId, o) => llamarQueTomo(token, { accion: "quitar_reserva", wineId }, o);
 
+// 7.4-B2.2: un mensaje de la conversación «¿Qué tomo?». Sin sesionId empieza
+// una conversación nueva. texto (1 a 1000) y/o puerta (sugerencia).
+export function enviarTurno(token, { sesionId = null, texto = null, puerta = null }, o) {
+  const body = { accion: "turno" };
+  if (sesionId) body.sesionId = sesionId;
+  if (texto) body.texto = texto;
+  if (puerta) body.puerta = puerta;
+  return llamarQueTomo(token, body, o);
+}
+
 // Medición: no se espera ni se informa nada a la persona. Si falla, la
 // recomendación y la apertura siguen igual.
 export function registrarEvento(token, evento, o) {

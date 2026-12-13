@@ -17,8 +17,9 @@
 //                       requiereAclaracion, pregunta? } | null
 //                     (validada; nunca con identificadores)
 //     recomendaciones: [{ itemId, posicion, rol: "principal" | "alternativa",
-//                         wineId, vino, relacion, disponible, stock, favorito,
-//                         consumidoAntes, vecesConsumido, exploracion, inciertas }]
+//                         wineId, vino, explicacion (7.4-B2.2), relacion,
+//                         disponible, stock, favorito, consumidoAntes,
+//                         vecesConsumido, exploracion, inciertas }]
 //     afirmaciones: [{ categoria: "verificado" | "general" | "inferencia",
 //                      tipo?, fuente?, wineId?, texto }]
 //     descubrimiento: [{ estilo, variedades?, regiones?, porQue?, queBuscar? }]
