@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Plus,
   X,
@@ -32,7 +32,7 @@ import { decidirOnboarding, rolConCava, lecturaConTiempoLimite, escrituraConTiem
 // 7.4-B2.2: «¿Qué tomo?» conversacional reemplaza el acceso a «Elegir de mi
 // cava». El código anterior (que-tomo/ElegirDeMiCava.jsx) se conserva sin
 // acceso desde la navegación.
-import { QueTomo } from "./que-tomo/QueTomo.jsx";
+import { QueTomo, CONSULTA_VISTA_MOVIL } from "./que-tomo/QueTomo.jsx";
 import { leerReservaDeVino, quitarReserva } from "./que-tomo/api.js";
 
 // Expone el cliente para poder probar cosas desde la consola del navegador
@@ -2784,6 +2784,25 @@ export default function App() {
   const [showPreferencias, setShowPreferencias] = useState(false);
   // 7.4-B4: «Elegir de mi cava» y la apertura pedida desde una recomendación.
   const [showQueTomo, setShowQueTomo] = useState(false);
+  // 7.4-B2.2: en el celular «¿Qué tomo?» es una vista de pantalla completa,
+  // no una ventana sobre la cava: mientras está abierto, la cava se OCULTA
+  // (display: none; sigue montada, con su búsqueda y filtros) y al cerrar
+  // vuelve a la posición en la que estaba. En escritorio no cambia nada.
+  const [vistaMovil, setVistaMovil] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches));
+  useEffect(() => {
+    const mq = window.matchMedia?.(CONSULTA_VISTA_MOVIL);
+    if (!mq) return undefined;
+    const cambio = () => setVistaMovil(mq.matches);
+    mq.addEventListener?.("change", cambio);
+    return () => mq.removeEventListener?.("change", cambio);
+  }, []);
+  const cavaOculta = showQueTomo && vistaMovil;
+  const posicionCava = useRef(null);
+  const abrirQueTomo = () => { posicionCava.current = window.scrollY; setShowQueTomo(true); };
+  useLayoutEffect(() => {
+    if (cavaOculta) { window.scrollTo(0, 0); return; }
+    if (posicionCava.current !== null) { window.scrollTo(0, posicionCava.current); if (!showQueTomo) posicionCava.current = null; }
+  }, [cavaOculta, showQueTomo]);
   const [aperturaPendiente, setAperturaPendiente] = useState(null); // { wineId, alConfirmar }
   const prefsSeqRef = useRef(0);
   const prefsUserId = session?.user?.id ?? null;
@@ -3473,7 +3492,7 @@ export default function App() {
 
   return (
     <div style={{ minHeight: "100vh", background: CREAM, fontFamily: SANS, color: INK }}>
-      <div style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "24px 24px 20px" }}>
+      <div data-cava="encabezado" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "24px 24px 20px", ...(cavaOculta ? { display: "none" } : {}) }}>
         <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 32, color: CREAM, fontWeight: 700, borderBottom: `2px solid ${GOLD}`, display: "inline-block", paddingBottom: 4 }}>Mi Cava</h1>
@@ -3507,7 +3526,7 @@ export default function App() {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {hasCava && (
               <button
-                onClick={() => setShowQueTomo(true)}
+                onClick={abrirQueTomo}
                 style={{ display: "flex", alignItems: "center", gap: 8, background: "transparent", color: CREAM, border: `1px solid ${GOLD}`, borderRadius: 8, padding: "12px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
               >
                 <Wine size={17} /> ¿Qué tomo?
@@ -3540,7 +3559,7 @@ export default function App() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 24px 60px" }}>
+      <div data-cava="contenido" style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 24px 60px", ...(cavaOculta ? { display: "none" } : {}) }}>
         {!hasCava && hasProfile ? (
           <div style={{ textAlign: "center", padding: "80px 20px", border: `1px dashed ${BORDER}`, borderRadius: 12, background: CARD_BG }}>
             <Wine size={38} color={GOLD} strokeWidth={1.2} style={{ marginBottom: 14 }} />

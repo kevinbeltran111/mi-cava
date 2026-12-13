@@ -16,8 +16,8 @@
 // sugerencia disponible es «Elegir de mi cava», solo hasta la primera
 // recomendación de cada conversación.
 //
-// Celular: fondo opaco, página de fondo fija mientras está abierto y ventana
-// ajustada a la zona visible (teclado). Ver useVentanaEstable.
+// Celular: vista de pantalla completa; App.jsx oculta la cava mientras está
+// abierta. Ver useVistaMovil.
 // =============================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X, Wine, Loader2, RotateCcw, Info, History, SquarePen, ArrowLeft, SendHorizontal, ChevronRight, Clock, PencilLine } from "lucide-react";
@@ -35,70 +35,69 @@ const ESPERA_COMPROBACION_MS = 2500;
 
 const conversacionVacia = () => ({ sesionId: null, mensajes: [], ultimaActividad: null, forzarVencida: false });
 
-// 7.4-B2.2: diseño de celular cuando la pantalla es angosta O baja (celular
-// acostado), el mismo criterio que el CSS. En escritorio solo se bloquea el
-// desplazamiento del fondo, como antes.
-const CONSULTA_MOVIL = "(max-width: 759px), (max-height: 599px)";
+// 7.4-B2.2: vista de celular cuando la pantalla es angosta O baja (celular
+// acostado). App.jsx usa la misma consulta para ocultar la cava.
+export const CONSULTA_VISTA_MOVIL = "(max-width: 759px), (max-height: 599px)";
 
-// Ventana estable con el teclado del celular (Safari/iOS y Android):
-//  - la página de fondo queda FIJA en su posición mientras «¿Qué tomo?» está
-//    abierto (iOS desplaza la página para mostrar el campo enfocado aunque el
-//    body tenga overflow: hidden) y vuelve exactamente al mismo lugar al
-//    cerrar;
-//  - la ventana ocupa la zona visible (visualViewport): altura y corrimiento
-//    se aplican una vez por cuadro (requestAnimationFrame) y se vuelven a
-//    medir al rotar y al entrar o salir del campo, porque iOS avisa tarde y
-//    no siempre en el mismo orden;
-//  - si la persona estaba al final de los mensajes, sigue viendo el último
-//    cuando la zona visible cambia.
-function useVentanaEstable(panelRef, mensajesRef) {
+// Vista de celular a pantalla completa (la cava está oculta por App.jsx, así
+// que no hay nada debajo que se pueda exponer).
+//  - Teclado: Safari no achica la página al mostrarlo, solo la zona visible
+//    (visualViewport). La altura de la vista se ajusta ÚNICAMENTE cuando esa
+//    zona cambia de tamaño (abrir/cerrar teclado, rotar) y la página vuelve a
+//    su origen. No se reacciona a los desplazamientos del dedo.
+//  - La página no debe desplazarse nunca mientras la vista está abierta: si
+//    iOS la mueve (p. ej. al enfocar el campo), vuelve a 0.
+//  - Gestos: Safari ignora overscroll-behavior fuera de un contenedor con
+//    desplazamiento y touch-action no permite excluir al campo de texto
+//    dentro de una zona bloqueada. Por eso, SOLO dentro de esta vista y solo
+//    para arrastres de un dedo, se cancela el movimiento que no empieza en la
+//    lista de mensajes (encabezado, sugerencias, márgenes, campo de texto que
+//    no tiene nada que desplazar). Si el texto del campo es más largo que lo
+//    visible, el campo se desplaza normalmente. Toques, botones y escritura no
+//    se afectan.
+//  - La altura va en --qt-alto del CONTENEDOR (.qt-fondo): las variables CSS
+//    se heredan hacia adentro, no hacia afuera.
+// En escritorio solo se bloquea el desplazamiento del fondo, como antes.
+function useVistaMovil(fondoRef, panelRef, mensajesRef) {
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const movil = Boolean(window.matchMedia?.(CONSULTA_MOVIL).matches);
+    const movil = Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches);
     const body = document.body;
-    const previo = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width, overflow: body.style.overflow };
-    const y = window.scrollY || 0;
-    if (movil) {
-      Object.assign(body.style, { position: "fixed", top: `-${y}px`, left: "0", right: "0", width: "100%", overflow: "hidden" });
-    } else {
+    const overflowPrevio = body.style.overflow;
+    if (!movil) {
       body.style.overflow = "hidden";
+      return () => { body.style.overflow = overflowPrevio; };
     }
-
     const vv = window.visualViewport;
-    let cuadro = 0;
-    const esperas = [];
-    const aplicar = () => {
-      cuadro = 0;
-      const el = panelRef.current;
-      if (!vv || !el) return;
+    const fondo = fondoRef.current;
+    const el = panelRef.current;
+    const alCambiarTamano = () => {
+      if (!vv || !fondo) return;
       const m = mensajesRef.current;
       const alFinal = m ? m.scrollHeight - m.scrollTop - m.clientHeight < 80 : false;
-      el.style.setProperty("--qt-alto", `${Math.round(vv.height)}px`);
-      el.style.setProperty("--qt-top", `${Math.round(vv.offsetTop)}px`);
+      fondo.style.setProperty("--qt-alto", `${Math.round(vv.height)}px`);
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
       if (alFinal && m) m.scrollTop = m.scrollHeight;
     };
-    const programar = () => { if (!cuadro) cuadro = window.requestAnimationFrame(aplicar); };
-    const reMedir = () => { programar(); esperas.push(setTimeout(programar, 120), setTimeout(programar, 400)); };
-    aplicar();
-    vv?.addEventListener("resize", programar);
-    vv?.addEventListener("scroll", programar);
-    window.addEventListener("resize", programar);
-    window.addEventListener("orientationchange", reMedir);
-    document.addEventListener("focusin", reMedir);
-    document.addEventListener("focusout", reMedir);
-    return () => {
-      vv?.removeEventListener("resize", programar);
-      vv?.removeEventListener("scroll", programar);
-      window.removeEventListener("resize", programar);
-      window.removeEventListener("orientationchange", reMedir);
-      document.removeEventListener("focusin", reMedir);
-      document.removeEventListener("focusout", reMedir);
-      if (cuadro) window.cancelAnimationFrame(cuadro);
-      esperas.forEach(clearTimeout);
-      Object.assign(body.style, previo);
-      if (movil) window.scrollTo(0, y);
+    const mantenerOrigen = () => { if (window.scrollY !== 0) window.scrollTo(0, 0); };
+    const filtrarArrastre = (ev) => {
+      if (ev.touches.length !== 1) return;
+      const destino = ev.target instanceof Element ? ev.target : null;
+      if (destino?.closest(".qt-mensajes")) return;
+      const campo = destino?.closest("textarea");
+      if (campo && campo.scrollHeight > campo.clientHeight + 1) return;
+      if (ev.cancelable) ev.preventDefault();
     };
-  }, [panelRef, mensajesRef]);
+    alCambiarTamano();
+    vv?.addEventListener("resize", alCambiarTamano);
+    window.addEventListener("scroll", mantenerOrigen);
+    el?.addEventListener("touchmove", filtrarArrastre, { passive: false });
+    return () => {
+      vv?.removeEventListener("resize", alCambiarTamano);
+      window.removeEventListener("scroll", mantenerOrigen);
+      el?.removeEventListener("touchmove", filtrarArrastre);
+    };
+  }, [fondoRef, panelRef, mensajesRef]);
 }
 
 export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onCerrar, onAbrirFicha, fetchImpl }) {
@@ -117,6 +116,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   const [historial, setHistorial] = useState({ fase: "inactivo", items: [] });
   const [ahora, setAhora] = useState(() => Date.now());
 
+  const fondoRef = useRef(null);
   const panelRef = useRef(null);
   const mensajesRef = useRef(null);
   const campoRef = useRef(null);
@@ -124,7 +124,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   const vivoRef = useRef(true);
   const medidas = useRef(new Set());
   const idsConocidos = useRef(new Set()); // conversaciones vistas (para comprobar envíos inciertos)
-  useVentanaEstable(panelRef, mensajesRef);
+  useVistaMovil(fondoRef, panelRef, mensajesRef);
 
   const vencida = conv.forzarVencida || (conv.sesionId !== null && !estaVigente(conv.ultimaActividad, ahora));
   const ocupado = pendiente !== null && pendiente.fase !== "fallido";
@@ -657,15 +657,21 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   );
 
   const css = `
-    /* Celular: fondo OPACO (nunca se ve la cava detrás) y ventana fija a la
-       zona visible; el corrimiento del teclado se aplica con transform. */
-    .qt-fondo { position: fixed; inset: 0; z-index: 40; background: ${CREAM}; overscroll-behavior: contain; }
-    .qt-panel { position: fixed; left: 0; right: 0; top: 0; height: 100vh; height: var(--qt-alto, 100dvh);
-      transform: translate3d(0, var(--qt-top, 0px), 0); overscroll-behavior: contain;
+    /* Celular: vista de pantalla completa (la cava está oculta). La altura es
+       la de la zona visible (teclado incluido); sin corrimientos por JS. */
+    .qt-fondo { position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: 100vh; height: 100dvh; height: var(--qt-alto, 100dvh);
+      background: ${CREAM}; }
+    .qt-panel { position: absolute; inset: 0;
       display: flex; flex-direction: column; background: ${CREAM}; color: ${INK}; font-family: ${SANS}; overflow: hidden; }
-    .qt-mensajes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; -webkit-overflow-scrolling: touch; }
-    .qt-columna { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-    .qt-pie { border-top: 1px solid ${BORDER}; background: ${CREAM}; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+    .qt-cabecera { padding-top: calc(6px + env(safe-area-inset-top, 0px)) !important;
+      padding-left: max(16px, env(safe-area-inset-left, 0px)) !important; padding-right: max(6px, env(safe-area-inset-right, 0px)) !important; }
+    .qt-mensajes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; -webkit-overflow-scrolling: touch;
+      padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+    /* Siempre 1 px más alta que la lista: la lista siempre «se desplaza», así
+       que overscroll-behavior la contiene aunque haya pocos mensajes. */
+    .qt-columna { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; min-height: calc(100% + 1px); }
+    .qt-pie { border-top: 1px solid ${BORDER}; background: ${CREAM}; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
     .qt-campo:focus-within { border-color: ${GOLD} !important; box-shadow: 0 0 0 3px rgba(184,147,74,0.18); }
     .qt-panel button:focus-visible, .qt-panel a:focus-visible { outline: 2px solid ${GOLD}; outline-offset: 2px; }
     .qt-cabecera button:focus-visible { outline-color: ${GOLD_SOFT}; }
@@ -677,8 +683,10 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     @keyframes qt-giro { to { transform: rotate(360deg); } }
     @media (min-width: 560px) { .qt-etiqueta { display: inline; } }
     @media (min-width: 760px) and (min-height: 600px) {
-      .qt-fondo { background: rgba(43,33,28,0.55); }
-      .qt-panel { position: relative; top: auto; left: auto; right: auto; transform: none; margin: 24px auto; max-width: 720px;
+      .qt-fondo { bottom: 0; height: auto; background: rgba(43,33,28,0.55); }
+      .qt-columna { min-height: 0; }
+      .qt-cabecera { padding: 6px 6px 6px 16px !important; }
+      .qt-panel { position: relative; inset: auto; margin: 24px auto; max-width: 720px;
         height: min(880px, calc(100vh - 48px)); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
       .qt-mensajes { padding: 20px 28px 24px; }
       .qt-pie { padding: 12px 28px 16px; }
@@ -687,7 +695,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   `;
 
   return (
-    <div className="qt-fondo" onClick={onCerrar}>
+    <div ref={fondoRef} className="qt-fondo" onClick={onCerrar}>
       <div ref={panelRef} className="qt-panel" role="dialog" aria-modal="true" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="qt-cabecera" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "6px 6px 6px 16px", display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {vista === "historial" ? (
