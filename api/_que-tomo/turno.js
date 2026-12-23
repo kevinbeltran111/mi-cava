@@ -30,9 +30,25 @@
 //   C. la explicación presentada se guarda en recommendation_items.grounding
 //      (`explicacion`), junto a la evidencia, para el historial.
 //
+// 7.4-B2.3 (evaluación del encaje, solo con dobles; IA real en B2.5):
+//   * un pedido ESCRITO de la cava (intención elegir, origen texto) pasa por
+//     evaluarEncaje (evaluacion.js) sobre la lista cerrada de prepararCellar;
+//     un chip nunca llama al evaluador;
+//   * aplicada → motorCellar ordena por encaje y después confianza; razones
+//     en `afirmaciones` (categoría general), grounding y signals;
+//   * criterio ausente → regla vigente, sin aviso;
+//   * no disponible (sin IA, error, respuesta inválida o sin razón
+//     presentable) → regla vigente con el aviso evaluacion_no_disponible y
+//     el turno del asistente queda «degraded» con el código;
+//   * opción tentativa (sin encaje ≥ medio) → una sola, sin alternativas, y
+//     el texto del asistente es el de su motivo (no la introducción);
+//   * cobertura parcial → aviso cobertura_parcial (salvo que la tentativa sea
+//     un vino no evaluado, que tiene su propio texto).
+// La interfaz no cambia: los campos nuevos de la SalidaTurno son aditivos.
+//
 // Fuera de B2.1: preferencias positivas, exclusiones y referencias (B3),
-// comida (B4), descubrimiento (B5), preguntas enológicas (B2.4), evaluación
-// del encaje (B2.3) y la IA real (B2.5).
+// comida (B4), descubrimiento (B5), preguntas enológicas (B2.4) y la IA real
+// (B2.5).
 // =============================================================================
 
 import { construirContexto } from "./contexto.js";
@@ -43,6 +59,9 @@ import {
   PUERTAS_CHIP, contextoInicial, esContextoConversacion, normalizarContexto, siguienteContexto, estadoSesionPublico,
 } from "./estado.js";
 import { interpretar, interpreteSinIA } from "./interprete.js";
+import { evaluarEncaje, evaluadorSinIA, ESTADOS_EVALUACION, VERSION_EVALUACION } from "./evaluacion.js";
+import { MOTIVOS_TENTATIVA } from "./motor_cellar.js";
+import { CODIGOS_IA } from "../_ia/cliente.js";
 
 export const VERSION_SALIDA_TURNO = "turno-1";
 export const VERSION_TURNO = "7.4-B2.1";
@@ -72,11 +91,26 @@ export const TEXTOS = Object.freeze({
     excluidos_por_filtro: "Con lo que pediste en esta conversación no queda ninguna botella disponible.",
     excluidos_por_reserva: "Las botellas que tenés disponibles están reservadas para una ocasión especial.",
   },
+  // 7.4-B2.3: texto del asistente cuando la recomendación es TENTATIVA (P2):
+  // reemplaza la introducción para no presentarla con la misma seguridad.
+  tentativa: {
+    // Aprobado (17/12/2026).
+    [MOTIVOS_TENTATIVA.INFORMACION_INSUFICIENTE]: "No tengo suficiente información sobre estos vinos para saber cuál encaja mejor con lo que pediste.",
+    // Aprobado (17/12/2026). Solo se usa si TODOS los vinos fueron evaluados.
+    [MOTIVOS_TENTATIVA.ENCAJE_BAJO]: "Ninguno de los vinos de tu cava parece encajar demasiado bien con lo que buscás. Si igualmente querés abrir uno, consideraría esta opción.",
+    // Aprobado (18/12/2026): la tentativa es un vino que quedó fuera de la
+    // evaluación (no se afirma que fue analizado).
+    [MOTIVOS_TENTATIVA.NO_EVALUADO]: "No encontré un buen encaje entre los vinos que pude analizar. Podrías considerar esta botella, aunque todavía no pude evaluar si es adecuada para lo que buscás.",
+  },
 });
 
 export const AVISOS = Object.freeze({
   sinIA: { codigo: "sin_ia", texto: "Por ahora no puedo interpretar mensajes escritos." },
-  sinEvaluacion: { codigo: "sin_evaluacion", texto: "Elegí con tu historial; todavía no evalúo el estilo de lo que pediste." },
+  // 7.4-B2.3: reemplaza a sin_evaluacion («todavía no evalúo…»). Aprobado
+  // (redacción final del 18/12/2026).
+  evaluacionNoDisponible: { codigo: "evaluacion_no_disponible", texto: "No pude evaluar tu pedido en este momento, pero puedo sugerirte qué abrir de tu cava." },
+  // Aprobado (17/12/2026).
+  coberturaParcial: { codigo: "cobertura_parcial", texto: "No pude evaluar todos los vinos de tu cava. Esta sugerencia se basa en los que pude analizar." },
 });
 
 // body → { ok: true, turno: { sesionId, texto, puerta } } | { ok: false, codigo, mensaje }
@@ -123,7 +157,10 @@ const RESPUESTA_POR_ERROR = Object.freeze({
 //         interprete, prepararCava, correrMotorCava, ahora }
 // → { status, cuerpo }
 export async function atenderTurno(deps) {
-  const { userClient, admin, userId, rol, turno, interprete = interpreteSinIA, prepararCava, correrMotorCava, ahora = () => Date.now() } = deps;
+  const {
+    userClient, admin, userId, rol, turno, interprete = interpreteSinIA, evaluador = evaluadorSinIA,
+    prepararCava, correrMotorCava, ahora = () => Date.now(),
+  } = deps;
 
   // --- Sesión y últimos turnos -------------------------------------------------
   let ctx;
@@ -156,7 +193,7 @@ export async function atenderTurno(deps) {
 
   // --- Respuesta (sin escribir nada) --------------------------------------------
   const r = interp.ok
-    ? await resolver({ interp: interp.valor, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno })
+    ? await resolver({ interp: interp.valor, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador })
     : degradado(turno, ctx);
   if (r.fallo) return r.fallo; // errores transitorios (motor): no se registra nada
 
@@ -172,15 +209,16 @@ export async function atenderTurno(deps) {
     asistente: {
       content: r.texto.slice(0, MAX_RESPUESTA),
       door: puerta,
-      status: r.estado === "error" ? "error" : r.estado === "degradado" ? "degraded" : "ok",
+      status: r.estado === "error" ? "error" : r.estado === "degradado" || r.degradado ? "degraded" : "ok",
       error_code: r.codigoError ?? null,
+      ...usoDeIA(r.registroIA),
     },
     items: (r.recomendaciones || []).map((x) => ({
       position: x.posicion,
       relationship: x.relationship,
       wine_id: x.candidato.wineId,
       wine_identity: x.candidato.identidad,
-      signals: x.signals ?? {},
+      signals: r.evaluacion ? { ...(x.signals ?? {}), evaluacion: r.evaluacion } : (x.signals ?? {}),
       // 7.4-B2.2 (C): la explicación que se presentó queda junto a su
       // evidencia, para que el historial muestre exactamente lo que se vio.
       grounding: explicacionPresentada(x),
@@ -220,6 +258,8 @@ export async function atenderTurno(deps) {
         consumidoAntes: x.candidato.historial.consumidoAntes,
         vecesConsumido: x.candidato.historial.veces,
         exploracion: Boolean(x.signals?.exploracion),
+        // 7.4-B2.3 (aditivo): nivel de encaje y carácter tentativo.
+        ...(x.signals?.encaje ? { encaje: { nivel: x.signals.encaje.nivel, tentativa: Boolean(x.signals.encaje.tentativa) } } : {}),
         inciertas: (x.candidato.coincidenciasInciertas || [])
           .filter((c) => c.origen === "temporal" && c.alcance?.tipo === "grape")
           .map((c) => ({ clave: c.alcance.clave, coincidencia: c.coincidencia })),
@@ -250,6 +290,32 @@ function explicacionPresentada(x) {
   return { ...base, explicacion: x.explicacion };
 }
 
+// 7.4-B2.3: métricas de la llamada de evaluación para el turno del asistente
+// (columnas de recommendation_turns). Nunca contenido. Sin llamada → nada.
+// Fallas previas al envío (pedido inválido, entrada excedida, llamadas del
+// turno agotadas) no llegan al proveedor: no cuentan como llamada.
+const SIN_ENVIO = new Set([CODIGOS_IA.PEDIDO_INVALIDO, CODIGOS_IA.ENTRADA_EXCEDIDA, CODIGOS_IA.LLAMADAS_EXCEDIDAS]);
+function usoDeIA(reg) {
+  if (!reg || typeof reg !== "object" || SIN_ENVIO.has(reg.codigo)) return {};
+  const entero = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+  return {
+    ai_calls: 1,
+    input_tokens: entero(reg.tokensEntrada),
+    output_tokens: entero(reg.tokensSalida),
+    cost_usd: Number.isFinite(reg.costoUsd) && reg.costoUsd >= 0 ? reg.costoUsd : 0,
+    latency_ms: entero(reg.latenciaMs),
+    ai_detail: [{
+      tarea: "evaluacion",
+      modelo: typeof reg.modelo === "string" ? reg.modelo : null,
+      prompt: typeof reg.prompt === "string" ? reg.prompt : null,
+      estado: reg.estado === "ok" ? "ok" : "error",
+      codigo: typeof reg.codigo === "string" ? reg.codigo : null,
+      tokensEntrada: entero(reg.tokensEntrada),
+      tokensSalida: entero(reg.tokensSalida),
+    }],
+  };
+}
+
 // Texto libre sin interpretación (IA desactivada o salida inválida).
 function degradado(turno, ctx) {
   return {
@@ -265,7 +331,7 @@ function informa(puerta, texto, extra = {}) {
   return { estado: "ok", resultado: "informa_estado", puerta, texto, ...extra };
 }
 
-async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno }) {
+async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador }) {
   const intencion = interp.intenciones[0];
   const puerta = interp.puerta ?? ({ elegir: "cellar", maridar: "food", descubrir: "discovery" }[intencion] ?? ctx.puerta_actual ?? "open");
 
@@ -275,7 +341,7 @@ async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, co
   switch (intencion) {
     case "elegir":
       if (!ROLES_CON_CAVA.includes(rol)) return informa(puerta, TEXTOS.sinCava);
-      return recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno });
+      return recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador });
     case "maridar":
       return informa(puerta, TEXTOS.comidaNoDisponible);
     case "descubrir":
@@ -290,7 +356,7 @@ async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, co
   }
 }
 
-async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta }) {
+async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador }) {
   const c = await construirContexto(userClient, userId);
   // Error de lectura ≠ cava vacía (QT-16): se informa el error, sin recomendar.
   if (!c.ok) {
@@ -307,20 +373,47 @@ async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCav
       texto: TEXTOS.sinCandidatos[motivo] ?? TEXTOS.sinCandidatos.excluidos_por_restriccion,
     };
   }
-  const m = await correrMotorCava(prep);
+
+  // 7.4-B2.3: evaluación del encaje, solo para pedidos escritos (un chip no
+  // trae criterio y no llama al evaluador). Nunca lanza.
+  let ev = null;
+  if (interp.origen === "texto") {
+    ev = await evaluarEncaje({ evaluador, pedido: turno?.texto ?? "", candidatos: prep.entrada.candidatos, biblioteca: c.contexto.biblioteca });
+  }
+  const aplicada = ev?.estado === ESTADOS_EVALUACION.APLICADA;
+  const m = await correrMotorCava(aplicada ? { ...prep, entrada: { ...prep.entrada, encaje: ev.encaje } } : prep);
   if (!m.ok) return { fallo: { status: m.status, cuerpo: m.cuerpo } };
 
   const recs = m.valor.recomendaciones;
-  const afirmaciones = recs.flatMap((x) => (x.grounding?.afirmaciones || []).map((a) => ({
-    categoria: "verificado",
-    tipo: a.tipo,
-    fuente: a.fuente ?? null,
-    wineId: x.candidato.wineId,
-    texto: textoDeAfirmacion(a),
-  })));
+  const afirmaciones = recs.flatMap((x) => [
+    ...(x.grounding?.afirmaciones || []).map((a) => ({
+      categoria: "verificado",
+      tipo: a.tipo,
+      fuente: a.fuente ?? null,
+      wineId: x.candidato.wineId,
+      texto: textoDeAfirmacion(a),
+    })),
+    // 7.4-B2.3: razones de encaje (conocimiento general sobre el vino).
+    ...(x.grounding?.razones || []).map((rz) => ({
+      categoria: "general",
+      tipo: "encaje",
+      fuente: "evaluacion_encaje",
+      wineId: x.candidato.wineId,
+      texto: rz.texto,
+    })),
+  ]);
+
+  // Texto y avisos según la evaluación.
+  const tentativa = recs[0]?.signals?.encaje?.tentativa ? recs[0].signals.encaje.motivoTentativa : null;
   // 7.4-B2.2 (B): introducción breve. Nombres y explicaciones van en cada
   // recomendación (tarjetas), sin repetirlos en el texto.
-  const texto = introDeRecomendacion(recs.length);
+  const texto = tentativa ? TEXTOS.tentativa[tentativa] : introDeRecomendacion(recs.length);
+  const avisos = [];
+  if (ev && ev.estado === ESTADOS_EVALUACION.NO_DISPONIBLE) avisos.push(AVISOS.evaluacionNoDisponible);
+  if (aplicada && ev.cobertura.evaluados < ev.cobertura.elegibles && tentativa !== MOTIVOS_TENTATIVA.NO_EVALUADO) {
+    avisos.push(AVISOS.coberturaParcial);
+  }
+
   return {
     estado: "ok",
     resultado: "recomienda",
@@ -328,6 +421,20 @@ async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCav
     recomendaciones: recs,
     afirmaciones,
     texto,
-    avisos: interp.origen === "texto" ? [AVISOS.sinEvaluacion] : [],
+    avisos,
+    ...(ev?.estado === ESTADOS_EVALUACION.NO_DISPONIBLE ? { degradado: true, codigoError: String(ev.codigo).slice(0, 100) } : {}),
+    ...(ev ? {
+      registroIA: ev.registro,
+      evaluacion: {
+        version: VERSION_EVALUACION,
+        estado: ev.estado,
+        cobertura: { ...ev.cobertura },
+        // cliente_ia: pasó por el cliente de B1 (en B2.3, solo con el proveedor
+        // simulado); sin_registro: evaluador sin cliente (doble o sin IA).
+        origen: ev.registro ? "cliente_ia" : "sin_registro",
+        modelo: typeof ev.registro?.modelo === "string" ? ev.registro.modelo : null,
+        ...(ev.estado === ESTADOS_EVALUACION.NO_DISPONIBLE ? { codigo: String(ev.codigo).slice(0, 100) } : {}),
+      },
+    } : {}),
   };
 }

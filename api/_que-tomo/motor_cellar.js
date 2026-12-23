@@ -52,6 +52,7 @@ import { construirConocimiento, seleccionarParaConsulta } from "./conocimiento/i
 import { CLASIFICACION, etiquetaDeVariedad } from "./conocimiento/normalizacion.js";
 import { recuperarCandidatos } from "./candidatos.js";
 import { fallo } from "./errores.js";
+import { NIVELES, RANGO_NIVEL, ESTADOS_RAZON } from "./encaje_niveles.js";
 
 export const VERSION_MOTOR_CELLAR = "7.4-B1.1";
 export const MODO_CELLAR = "cellar";
@@ -251,6 +252,10 @@ export function explicar(afirmaciones) {
 // no se interpreta). Devuelve una SalidaMotor (motor.js).
 export function motorCellar(entrada) {
   if (entrada?.modo !== MODO_CELLAR) return fallo("validacion", "El motor de la cava solo atiende el modo cellar.");
+  // 7.4-B2.3: con una evaluación de encaje aplicada, orden por encaje. Sin
+  // ella (chip, flujo anterior, evaluación no disponible o criterio ausente)
+  // el código de abajo es exactamente la regla vigente.
+  if (entrada.encaje) return motorCellarConEncaje(entrada);
   const declaradas = entrada.preferencias?.variedadesDeclaradas || [];
   const orden = (entrada.candidatos || []).filter((c) => c.persistible && c.disponibilidad.disponible).sort(compararConfianza);
 
@@ -288,6 +293,120 @@ export function motorCellar(entrada) {
           regla: VERSION_MOTOR_CELLAR,
         },
         grounding: { version: VERSION_MOTOR_CELLAR, afirmaciones },
+      };
+    }),
+  };
+}
+
+// -----------------------------------------------------------------------------
+// 5. Orden con encaje (7.4-B2.3)
+// -----------------------------------------------------------------------------
+// entrada.encaje: { version, porVino: { [wineId]: { nivel, estadoRazon, razon } },
+//                   cobertura: { evaluados, elegibles } }  (evaluacion.js)
+//
+// REGLA (aprobada):
+//   * orden: nivel de encaje (alto > medio > no evaluable / no evaluado >
+//     bajo) y, dentro del nivel, la regla de confianza (compararConfianza,
+//     que termina en el orden neutral);
+//   * presentable = encaje alto o medio CON razón válida. Un alto/medio sin
+//     razón (por el diseño compacto o porque se rechazó) conserva su nivel
+//     pero no se presenta;
+//   * con presentables: principal = el primero; hasta dos alternativas,
+//     también presentables. La exploración solo puede ocupar una alternativa
+//     si es presentable (encaje ≥ medio y razón válida);
+//   * sin presentables: UNA opción tentativa, sin alternativas: la primera
+//     del orden (no evaluable o no evaluado antes que bajo). Nunca se
+//     presenta con la misma seguridad: signals.encaje.tentativa = true y su
+//     motivo (informacion_insuficiente | no_evaluado | encaje_bajo).
+// Las afirmaciones verificadas y la explicación no cambian (P4): las razones
+// de encaje van a grounding.razones con categoría «general».
+
+export const REGLA_ENCAJE = "7.4-B2.3-encaje";
+export const MOTIVOS_TENTATIVA = Object.freeze({
+  INFORMACION_INSUFICIENTE: "informacion_insuficiente",
+  NO_EVALUADO: "no_evaluado",
+  ENCAJE_BAJO: "encaje_bajo",
+});
+
+const SIN_EVALUAR = Object.freeze({ nivel: NIVELES.NO_EVALUADO, estadoRazon: ESTADOS_RAZON.NO_REQUERIDA, razon: null });
+
+export function encajeDe(c, porVino) {
+  return porVino?.[c.wineId] ?? SIN_EVALUAR;
+}
+
+export function esPresentable(e) {
+  return (e.nivel === NIVELES.ALTO || e.nivel === NIVELES.MEDIO) && e.estadoRazon === ESTADOS_RAZON.VALIDA && typeof e.razon === "string";
+}
+
+export function compararConEncaje(porVino) {
+  return (a, b) => RANGO_NIVEL[encajeDe(a, porVino).nivel] - RANGO_NIVEL[encajeDe(b, porVino).nivel] || compararConfianza(a, b);
+}
+
+function motivoTentativa(nivel) {
+  if (nivel === NIVELES.BAJO) return MOTIVOS_TENTATIVA.ENCAJE_BAJO;
+  if (nivel === NIVELES.NO_EVALUADO) return MOTIVOS_TENTATIVA.NO_EVALUADO;
+  return MOTIVOS_TENTATIVA.INFORMACION_INSUFICIENTE;
+}
+
+function motorCellarConEncaje(entrada) {
+  const declaradas = entrada.preferencias?.variedadesDeclaradas || [];
+  const porVino = entrada.encaje.porVino || {};
+  const comparar = compararConEncaje(porVino);
+  const orden = (entrada.candidatos || []).filter((c) => c.persistible && c.disponibilidad.disponible).sort(comparar);
+  const presentables = orden.filter((c) => esPresentable(encajeDe(c, porVino)));
+
+  let tanda = [];
+  let exploracion = null;
+  let tentativa = false;
+  if (presentables.length) {
+    const [principal, ...resto] = presentables;
+    exploracion = resto.find((c) => esExploracion(c, declaradas)) || null;
+    const elegidos = exploracion ? [exploracion] : [];
+    for (const c of resto) {
+      if (elegidos.length >= MAX_TANDA - 1) break;
+      if (!elegidos.includes(c)) elegidos.push(c);
+    }
+    tanda = [principal, ...elegidos.sort(comparar)];
+  } else if (orden.length) {
+    const primero = orden[0];
+    const e = encajeDe(primero, porVino);
+    // Defensa: evaluacion.js ya marca como no utilizable una evaluación con
+    // alto/medio sin ninguna razón válida o con una B tentativa sin razón.
+    if (e.nivel === NIVELES.ALTO || e.nivel === NIVELES.MEDIO || (e.nivel === NIVELES.BAJO && e.estadoRazon !== ESTADOS_RAZON.VALIDA)) {
+      return fallo("validacion", "La evaluación de encaje no permite presentar una opción.");
+    }
+    tanda = [primero];
+    tentativa = true;
+  }
+
+  return {
+    modo: MODO_CELLAR,
+    suficiencia: null,
+    contextoSesion: { entrada: "elegir_de_mi_cava", tanda: 1 },
+    engineVersion: VERSION_MOTOR_CELLAR,
+    model: null,
+    recomendaciones: tanda.map((c, i) => {
+      const esExp = c === exploracion;
+      const afirmaciones = afirmacionesDe(c, { declaradas, exploracion: esExp });
+      const e = encajeDe(c, porVino);
+      const razones = e.estadoRazon === ESTADOS_RAZON.VALIDA && e.razon ? [{ categoria: "general", texto: e.razon }] : [];
+      return {
+        wineId: c.wineId,
+        relationship: "owned",
+        explicacion: explicar(afirmaciones),
+        signals: {
+          rol: i === 0 ? "principal" : "alternativa",
+          exploracion: esExp,
+          orden: claveConfianza(c),
+          regla: REGLA_ENCAJE,
+          encaje: {
+            nivel: e.nivel,
+            estadoRazon: e.estadoRazon,
+            tentativa,
+            motivoTentativa: tentativa ? motivoTentativa(e.nivel) : null,
+          },
+        },
+        grounding: { version: VERSION_MOTOR_CELLAR, afirmaciones, razones },
       };
     }),
   };

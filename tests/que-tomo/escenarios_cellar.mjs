@@ -24,11 +24,11 @@ export function filas({ vinos = [], preferencias = PREFERENCIAS, conocimiento = 
     })),
     vinos: vinos.map((w, i) => ({
       id: w.id, nombre: w.nombre ?? `Vino ${i + 1}`, bodega: w.bodega ?? null, varietal: w.varietal ?? null, anada: w.anada ?? null,
-      region: null, lugar: null, maridaje: null, created_at: w.created_at ?? `2026-10-${String(28 - i).padStart(2, "0")}T00:00:00Z`,
+      region: w.region ?? null, lugar: w.lugar ?? null, maridaje: w.maridaje ?? null, created_at: w.created_at ?? `2026-10-${String(28 - i).padStart(2, "0")}T00:00:00Z`,
     })),
     privados: vinos.filter((w) => w.stock !== undefined).map((w) => ({ wine_id: w.id, precio: w.precio ?? null, stock: w.stock, favorito: Boolean(w.favorito) })),
     consumos: vinos.flatMap((w) => (w.puntuaciones || []).map((p, j) => ({
-      id: `${w.id}-c${j + 1}`, wine_id: w.id, fecha: `2026-09-${String(10 + j).padStart(2, "0")}T21:00:00Z`, puntuacion: p, comida: null, comentario: null,
+      id: `${w.id}-c${j + 1}`, wine_id: w.id, fecha: `2026-09-${String(10 + j).padStart(2, "0")}T21:00:00Z`, puntuacion: p, comida: null, comentario: w.comentario ?? null,
     }))),
   };
 }

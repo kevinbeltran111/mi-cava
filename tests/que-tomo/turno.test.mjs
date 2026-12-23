@@ -201,11 +201,16 @@ test("conversación: el segundo turno usa la revisión vigente, numera 3-4 y abr
   assert.equal(base.tablas.recommendation_sessions.length, 1);
 });
 
-test("intérprete doble: pedido escrito de la cava recomienda con aviso sin_evaluacion; la pregunta y la acción solo informan", async () => {
+// 7.4-B2.3: el aviso sin_evaluacion («todavía no evalúo…») se reemplazó por
+// evaluacion_no_disponible (texto aprobado): sin evaluador, el pedido escrito
+// se resuelve con la regla vigente y el turno del asistente queda degradado.
+test("intérprete doble: pedido escrito de la cava recomienda con aviso evaluacion_no_disponible; la pregunta y la acción solo informan", async () => {
   const { base, enviar } = crear(undefined, { interprete: interpreteDoble });
   const r = await enviar({ texto: "¿Qué abro de mi cava?" });
   assert.deepEqual([r.cuerpo.resultado, r.cuerpo.interpretacion.origen], ["recomienda", "texto"]);
-  assert.deepEqual(r.cuerpo.avisos.map((a) => a.codigo), ["sin_evaluacion"]);
+  assert.deepEqual(r.cuerpo.avisos.map((a) => a.codigo), ["evaluacion_no_disponible"]);
+  const asistente = turnosDe(base, r.cuerpo.sesionId).find((t) => t.role === "assistant");
+  assert.deepEqual([asistente.status, asistente.error_code, asistente.ai_calls], ["degraded", "evaluacion_sin_ia", 0]);
   const q = await enviar({ sesionId: r.cuerpo.sesionId, texto: "¿Qué es un vino de guarda?" });
   assert.deepEqual([q.cuerpo.resultado, q.cuerpo.recomendaciones.length, q.cuerpo.texto], ["informa_estado", 0, TEXTOS.preguntasNoDisponibles]);
   const ac = await enviar({ sesionId: r.cuerpo.sesionId, texto: "Abrí el Malbec" });

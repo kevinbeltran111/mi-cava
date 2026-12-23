@@ -221,3 +221,45 @@ test("sesión de otro usuario → 404 sin escrituras", { skip }, async () => {
   assert.deepEqual([r.codigo, r.cuerpo.codigo], [404, "sesion_no_encontrada"]);
   assert.equal(huella(OT) + "|" + huella(ED), antes);
 });
+
+// --- 7.4-B2.3: evaluación del encaje con la función real y RLS real ------------------
+const interpreteElegir = async () => ({ ok: true, valor: { version: 1, intenciones: ["elegir"], puerta: "cellar", requiereAclaracion: false } });
+const RAZON = "Liviano y de buena acidez: encaja con un tinto fresco.";
+// Elegibles de ED en orden de confianza: 1 = Malbec (favorito), 2 = Pinot.
+const evaluadorFijoIT = (valor) => async () => ({ ok: true, valor });
+
+test("B2.3 · encaje aplicado: el Pinot (menor confianza, encaje alto) es la principal; encaje, cobertura y razones persisten", { skip }, async () => {
+  const r = await turno(ED, { texto: "Tengo ganas de un tinto fresco" }, {
+    interprete: interpreteElegir, evaluador: evaluadorFijoIT({ v: 1, c: "presente", e: "BA", r: [[2, RAZON]] }),
+  });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  assert.deepEqual(r.cuerpo.recomendaciones.map((x) => x.wineId), [W.pinot]);
+  assert.deepEqual(r.cuerpo.afirmaciones.filter((a) => a.categoria === "general").map((a) => [a.wineId, a.texto]), [[W.pinot, RAZON]]);
+  assert.deepEqual(verificarInvariantes(r.cuerpo, { perfil: PERFIL }), []);
+  const sid = r.cuerpo.sesionId;
+  assert.equal(sql(`select (signals->'encaje')::text || '|' || (signals->'evaluacion'->'cobertura')::text || '|' || (grounding->'razones'->0->>'categoria') from public.recommendation_items where session_id = '${sid}'`),
+    `{"nivel": "alto", "tentativa": false, "estadoRazon": "valida", "motivoTentativa": null}|{"elegibles": 2, "evaluados": 2}|general`);
+  assert.equal(sql(`select status || '/' || coalesce(error_code, '-') || '/' || ai_calls from public.recommendation_turns where session_id = '${sid}' and role = 'assistant'`), "ok/-/0");
+});
+
+test("B2.3 · tentativa y degradación persisten: información insuficiente (1 ítem tentativo) y evaluación no disponible (turno degraded)", { skip }, async () => {
+  const t = await turno(ED, { texto: "algo para una noche de lluvia" }, {
+    interprete: interpreteElegir, evaluador: evaluadorFijoIT({ v: 1, c: "presente", e: "NN", r: [] }),
+  });
+  assert.equal(t.codigo, 200, JSON.stringify(t.cuerpo));
+  assert.equal(sql(`select count(*) || '|' || string_agg((signals->'encaje'->>'tentativa') || ':' || (signals->'encaje'->>'motivoTentativa'), ',') from public.recommendation_items where session_id = '${t.cuerpo.sesionId}'`),
+    "1|true:informacion_insuficiente");
+  const d = await turno(ED, { texto: "un tinto fresco" }, { interprete: interpreteElegir });
+  assert.equal(d.codigo, 200);
+  assert.deepEqual(d.cuerpo.avisos.map((a) => a.codigo), ["evaluacion_no_disponible"]);
+  assert.equal(sql(`select status || '/' || error_code from public.recommendation_turns where session_id = '${d.cuerpo.sesionId}' and role = 'assistant'`), "degraded/evaluacion_sin_ia");
+  // el usuario lee su historial con RLS: la cobertura y el estado de la evaluación están en signals
+  const cli = createClient(URL_SB, ANON(), { ...opciones, global: { headers: { Authorization: `Bearer ${tokenDe(ED)}` } } });
+  const { data, error } = await cli.from("recommendation_items").select("signals").eq("session_id", d.cuerpo.sesionId);
+  assert.equal(error, null);
+  assert.ok(data.length > 0 && data.every((i) => i.signals.evaluacion.estado === "no_disponible"));
+  // otro usuario no ve esos ítems
+  const otro = createClient(URL_SB, ANON(), { ...opciones, global: { headers: { Authorization: `Bearer ${tokenDe(OT)}` } } });
+  const ajenos = await otro.from("recommendation_items").select("id").eq("session_id", d.cuerpo.sesionId);
+  assert.deepEqual(ajenos.data, []);
+});

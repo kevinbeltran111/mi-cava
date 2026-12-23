@@ -35,7 +35,7 @@ export function crearBase(escenario) {
     user_knowledge: e.conocimiento.map((k) => ({ user_id: USUARIO, status: "active", created_at: "2026-11-01T00:00:00Z", ...k })),
     wines: e.vinos.map((v, i) => ({
       id: v.id, nombre: v.nombre, bodega: v.bodega ?? null, varietal: v.varietal ?? null, anada: v.anada ?? null,
-      region: null, lugar: null, maridaje: null, user_id: USUARIO,
+      region: v.region ?? null, lugar: v.lugar ?? null, maridaje: v.maridaje ?? null, user_id: USUARIO,
       created_at: v.created_at ?? `2026-10-${String(28 - i).padStart(2, "0")}T00:00:00Z`,
     })),
     wine_privado: e.vinos.filter((v) => v.stock !== undefined).map((v) => ({
