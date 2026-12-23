@@ -1,5 +1,5 @@
 # Mi Cava — Roadmap Maestro
-**Versión documental:** 3.3, con adendas verificadas al 17/12/2026 — contrato funcional «¿Qué tomo?» v1.0 y seguimiento de fase 7.4 · **Fecha de corte:** 2026-12-17 · **Responsable de decisiones:** conversación ChatGPT `00 — Roadmap y decisiones de producto`
+**Versión documental:** 3.3, con adendas verificadas al 23/12/2026 — contrato funcional «¿Qué tomo?» v1.0 y seguimiento de fase 7.4 · **Fecha de corte:** 2026-12-23 · **Responsable de decisiones:** conversación ChatGPT `00 — Roadmap y decisiones de producto`
 
 > Este archivo es un registro de producto y pendientes, no una autorización de implementación. Toda modificación de código, infraestructura, seguridad, datos o despliegue requiere análisis y aprobación separados. La información histórica está en conciliación: «por verificar» no significa «pendiente confirmado».
 
@@ -16,7 +16,7 @@ Mi Cava es una biblioteca personal de vinos, no solo un inventario. Permite guar
 | Etapa 7.1 — Datos de inteligencia | Migración de modelo de inteligencia registrada como aplicada en Producción en revisión del 09/11/2026; validación y antecedentes documentados; conservar controles pendientes de seguridad por SEC-01 | 05 / 99 |
 | Etapa 7.2 — Onboarding | **CERRADA 15/11/2026**. Migración 7.2-A aplicada/verificada; frontend 7.2-B publicado PR #7, merge f729c2f; Preview 14/14, Producción 6/6; monitoreo sin 4xx/5xx (cierre informado por usuario) | 05 |
 | Etapa 7.3 — Inteligencia y conocimiento personal | **CERRADA 22/11/2026**. 7.3-A (base autenticada, contexto, candidatos y soporte de sesiones) y 7.3-B (conocimiento personal y evidencias); integración 23/23 Docker Desktop, PR #8, merge `9a804a9`, Producción READY; sin nuevas migraciones; escrituras de inferencias desactivadas | 00 / 05.3; soporte técnico 99 |
-| Etapa 7.4 — «¿Qué tomo?» (experiencia integral) | **ABIERTA — contrato v1.0 vigente; B1 validado localmente; B2.2 interfaz conversacional cerrada y validada en Preview el 17/12/2026 (`450f321`); bloques restantes y aceptación integral pendientes; publicación de Producción suspendida**. Una experiencia con tres puertas opcionales; QT-01…QT-16 aún no aceptados integralmente. Rama B2 en Preview con Supabase Dev; sin PR ni merge a `main` | 00 / 05.4; soporte técnico 99 |
+| Etapa 7.4 — «¿Qué tomo?» (experiencia integral) | **ABIERTA — contrato v1.0 vigente; B1 validado localmente; B2.2 cerrada en Preview (17/12); B2.3 «Evaluación del encaje» cerrada, validada con IA simulada y publicada en Preview (23/12, `4e1d6b1`); B2.4 siguiente bloque sin alcance específico aprobado; B2.5, B6 y aceptación integral pendientes; Producción suspendida**. IA real desactivada, Supabase Dev en Preview, sin PR ni merge a `main`. Los QT-01…QT-16 no están aceptados en conjunto | 00 / 05.4; soporte técnico 99 |
 | UX-21 — Ajustes de vistas | Cerrada; merge en main y cuatro verificaciones de Producción informadas como OK | 03 / 00 |
 | Etapa 7.5 — Alcance histórico de otras puertas | **Antecedente de planificación reemplazado en diseño el 27/11/2026**: las tres puertas se integran funcionalmente en una sola experiencia «¿Qué tomo?»; no implica implementación ni cierre de 7.5. La numeración/alcance técnico futuro queda sujeto al diagnóstico, sin crear un segundo asistente | 00 / 05.4; eventual 05.5 por definir |
 | Etapa 8 — Descubrir | **Prioridad estratégica 2 aprobada el 27/11/2026**, luego de validar «¿Qué tomo?»: compartir cavas, selecciones y vinos y descubrir contenidos comunitarios. Diseño de privacidad, permisos e implementación no autorizados | 00 |
@@ -181,8 +181,8 @@ La apertura no habilita desplegar, crear migraciones ni activar escrituras de in
 |---|---|---|---|
 | CF-QT-10 — Contrato funcional v1.0 | **Consolidado como diseño** | Texto íntegro en conversación de diseño; pendiente enlazar fuente/archivo estable | 05.4 / 00 |
 | DG-QT-10 — Diagnóstico de brechas 7.3/7.4 | **Preparado como antecedente técnico; cotejo con contrato integral pendiente** | Diagnóstico anterior realizado sobre `b93cbb9`; no confundirlo con validación de los bloques conversacionales B1–B6 | 05.4 / 99 |
-| DEV-QT-10 — Implementación integral | **B1 validado localmente; B2.2 cerrada en Preview el 17/12; restantes pendientes de validación/autorización específica** | B2.2: `etapa7-4-b2-conversacion` @ `450f321`, Preview `dpl_GVGFHosLaoftdUTQdJ3VipvnTci6` con Supabase Dev; sin PR, merge ni Producción. No confundir con los bloques estructurados anteriores | 05.4 / 99 |
-| QA-QT-10 — Aceptación QT-01…QT-16 | **Pendiente** | Probar el texto íntegro de los 16 casos y la integración de las tres puertas, conversaciones/refinamientos/consultas/excepciones | 05.4 / 00 |
+| DEV-QT-10 — Implementación integral | **B1 local validado; B2.2 cerrada en Preview (17/12); B2.3 cerrada en Preview (23/12); B2.4 pendiente de confirmar alcance, B2.5 y demás bloques sin cierre** | Misma rama `etapa7-4-b2-conversacion`: B2.2 `450f321`; B2.3 `4e1d6b1`, Preview `dpl_62g5VjxbSexMukmobVnPW78Knp2C` y Supabase Dev con IA real apagada. Sin PR, merge ni Producción | 05.4 / 99 |
+| QA-QT-10 — Aceptación QT-01…QT-16 | **Pendiente de aceptación integral; QT-12 validado con IA simulada en B2.3** | Completar corpus con IA real y rúbrica en B6, incluida calidad enológica, privacidad, adversariales y compatibilidad móvil. Las pruebas con dobles no acreditan calidad del modelo real | 05.4 / 00 |
 | PUB-QT-10 — Publicación Producción | **Suspendida; no autorizada** | Evaluar experiencia completa y pruebas; nueva autorización expresa | 00 |
 
 **Regla de transición:** el siguiente paso es **recibir y revisar el diagnóstico** antes de decidir arquitectura o implementación. El diagnóstico no reabre decisiones funcionales cerradas sin causa técnica específica; tampoco constituye aprobación de cambios de código, Supabase, migraciones o Producción.
@@ -195,7 +195,7 @@ La apertura no habilita desplegar, crear migraciones ni activar escrituras de in
 
 | Orden | Prioridad aprobada | Alcance y límite | Estado |
 |---|---|---|---|
-| 1 | **Completar «¿Qué tomo?»** | Experiencia conversacional única con tres puertas (Elegir de mi cava, Acompañar una comida, Quiero que me sorprendas); personalización, maridajes, conocimiento enológico y descubrimiento fuera de la cava por estilos, variedades y regiones. **Excluye** búsquedas web, precios comerciales, stock en tiendas y catálogo externo curado | Plan conversacional B1–B6: B1 validado en local y B2.2 cerrada y validada en Preview el 17/12/2026; resto pendiente. La versión estructurada anterior no se publicó en Producción |
+| 1 | **Completar «¿Qué tomo?»** | Experiencia conversacional única con tres puertas (Elegir de mi cava, Acompañar una comida, Quiero que me sorprendas); personalización, maridajes, conocimiento enológico y descubrimiento fuera de la cava por estilos, variedades y regiones. **Excluye** búsquedas web, precios comerciales, stock en tiendas y catálogo externo curado | Plan conversacional B1–B6: B1 local, B2.2 (17/12) y B2.3 (23/12) cerradas y validadas en Preview; B2.3 utilizó proveedor simulado, sin IA real. Resto pendiente. La versión estructurada anterior no se publicó en Producción |
 | 2 | **Descubrir y compartir cavas** | Compartir cavas completas, selecciones y vinos individuales; explorar contenidos compartidos y descubrir etiquetas mediante la comunidad. Responde a solicitudes recurrentes de testers según la decisión comunicada | Prioridad aprobada; **implementación no autorizada**. Requiere diseño de privacidad, visibilidad, permisos y experiencia. Vincular con `SOC-01`, `PRIV-01` y `LEG-01`, sin nuevos pins duplicados |
 | 3 | **Evaluación posterior de búsqueda web** | Antes de integrar búsqueda externa, realizar **20–30 consultas reales** y medir precisión, fuentes, actualidad, latencia, costos y valor incremental | **Postergada deliberadamente, no descartada**. No existe autorización de integración |
 
@@ -284,6 +284,58 @@ La apertura no habilita desplegar, crear migraciones ni activar escrituras de in
 El resumen identifica **B2.3 «Evaluación del encaje» → B2.4 «Preguntas enológicas» → B2.5 «IA real»** como subbloques de B2 mencionados en `api/_que-tomo/turno.js` y `tests/que-tomo/conversacion/corpus_turno.test.mjs`. Esta secuencia es **referencia de planificación técnica**, no evidencia por sí sola de alcance aprobado ni autorización de ejecución.
 
 **Antecedente de B2.3, todavía sujeto a conciliación y aprobación específica:** el diagnóstico `claude/DIAGNOSTICO_7_4_CONCILIADO_CONTRATO_v1_0.md`, §3, **propone** IA para evaluar solo la lista cerrada de candidatos elegibles: `alto | medio | bajo | no_evaluable`, razones de conocimiento general, sin identificadores ni facultad de sumar vinos o inventar datos personales; orden fijo encaje → confianza personal; alternativas con encaje medio o superior. El contrato funcional de experiencia única sigue aprobado, **pero esa arquitectura específica es diagnóstico/propuesta técnica y no consta aquí su aprobación como implementación de B2.3**. Antes de avanzar: verificar decisiones previas en 05.4 y documentar alcance, exclusiones, pruebas y autorización de B2.3. No requieren IA real ni migraciones nuevas las pruebas con dobles según el plan informado; las decisiones de modelos, costos, topes, credenciales de Preview y aviso de privacidad siguen sin constancia de cierre para B2.5.
+
+## HITO 7.4 — Cierre B2.3 «Evaluación del encaje» (23/12/2026)
+
+**Estado: CERRADA, VALIDADA TÉCNICAMENTE Y PUBLICADA EN PREVIEW.** Alcance de validación: **IA simulada/proveedor doble determinista, NO evaluación de calidad con IA real**. No cierra Etapa 7.4, no autoriza iniciar B2.4/B2.5, abrir PR, fusionar a `main` ni desplegar en Producción.
+
+**Fuente de cierre:** `CIERRE_7_4_B2_3_RESUMEN_ROADMAP.md` (resumen revisado, remitido por el usuario). Referencias de detalle: `claude/B2_3_7_4_IMPLEMENTACION_RESULTADO.md` y `claude/B2_3_7_4_PROPUESTA_TECNICA.md`. **Rama:** `etapa7-4-b2-conversacion`; commit `4e1d6b1` con árbol igual al validado; push normal y Preview READY `dpl_62g5VjxbSexMukmobVnPW78Knp2C` (Supabase Dev `jkplmhgnhiyhemcwyjvx`). IA real desactivada; sin cambios visibles en la interfaz. **Sin PR ni merge.** Producción `dpl_F5FUjTy4xoJSSssw12EjdhU9B31m` y `main` `9a804a9` informados intactos. B2.3 no agregó migraciones.
+
+### Objetivos alcanzados y decisiones aprobadas (P1–P7)
+
+- **Elegibilidad protegida:** el sistema determina una lista cerrada; el evaluador de IA no puede agregar candidatos, variar elegibilidad ni acceder a identificadores o datos personales estructurados (favoritos, puntuaciones, consumos, comentarios, stock, precio).
+- **Encaje y cobertura:** `alto`, `medio`, `bajo` o `no_evaluable`; el servidor distingue además `no_evaluado` (no sometido a evaluación). Falta de evaluación **no equivale** a mal encaje. **P1:** el evaluador indica si el pedido contiene criterio; no cambia el contrato de intérprete B2.1, revisable en B2.5.
+- **P2:** si no hay encaje medio o alto, **una sola opción tentativa**, sin alternativas, con aviso incluso cuando todos son no evaluables. Textos distintos según información insuficiente, encaje bajo, falta de evaluación y cobertura parcial; en tentativas el motivo reemplaza la introducción.
+- **P3:** orden determinista: alto > medio > no evaluable/no evaluado > bajo; dentro de cada nivel, confianza personal y desempate fijo. Una opción principal más hasta dos alternativas, estas solo con encaje **medio o alto y razón válida**.
+- **P4:** razones de conocimiento enológico general en respuesta estructurada y trazabilidad `grounding`/`signals`; **no** se añade visualización de razones a la interfaz en este bloque.
+- **P5:** textos aprobados para evaluación no disponible, información insuficiente, encaje bajo, cobertura parcial y tentativa con vino no evaluado.
+- **P6:** adaptador sobre cliente de IA de B1 probado con proveedor simulado **sin conexión al handler real**. Si falla la evaluación, degradación a regla anterior con aviso y turno `degraded`, sin respuesta 5xx.
+- **P7:** formato compacto con letras, cobertura objetivo **40 candidatos (mínimo 30)**, máximo **5 razones de 120 caracteres** dentro de los **900 tokens vigentes**; cuando hay más elegibles, selección previa por confianza **provisional**.
+- **Controles adicionales:** un candidato alto/medio sin razón conserva internamente nivel, pero no puede presentarse; exploración solo entre vinos presentables; no se cambian límites de IA.
+
+**Secuencia de hitos informada:** propuesta técnica y revisión P1–P7 (17/12); aprobación de alternativa compacta de P7 e implementación local (17/12); corrección de dos textos y preparación de validación (18/12); Docker independiente del usuario (23/12); commit, push y Preview READY (23/12); cierre formal (23/12).
+
+### Validaciones y límites de evidencia
+
+| Control | Resultado comunicado |
+|---|---|
+| Docker independiente del usuario / PostgreSQL 17.12 | **VÁLIDO**, código 0; `resultados\\20261223-192637` |
+| Unitarias | **390/390 aprobadas**, 0 fallidas; **82 omitidas** (472 total) |
+| Pruebas de migraciones B2.1 / B1 | **43/43** y **61/61** |
+| Integración PostgREST y RLS | **62/62**, sin omitidas |
+| E2E Chrome, entorno de desarrollo | **19/19** |
+| Compilación | OK, sin prototipos |
+| Integridad de parche/árbol | SHA-256 de parche `4d68d425…e75480`; árbol `855cd2b…`; 16 archivos, rutas protegidas intactas |
+| Preview | Commit y Supabase Dev verificados; IA real desactivada; `main` y Producción intactos |
+| Contratos con proveedor simulado | Clasificación, orden, tentativas, cobertura, privacidad, persistencia, degradación, respuestas adversariales simuladas y QT-12 |
+
+**No validado con IA real** (remitido a B2.5/B6): calidad enológica del encaje, uso y costo reales de tokens, adhesión del modelo al formato, resistencia real a prompt injection y sesgo por orden de candidatos. La validación de Docker y script PowerShell `validar_7_4_b2_3.ps1`, antes incierta, se informó resuelta satisfactoriamente el 23/12/2026. **Pendientes propios de B2.3: cerrados**, sin convertir los riesgos de integración futura en fallas de su validación simulada.
+
+**Referencias:** `api/_que-tomo/evaluacion.js`, `encaje_niveles.js`, `evaluacion_ia.js`, `motor_cellar.js`, `turno.js`, `api/que-tomo.js`; pruebas `tests/que-tomo/evaluacion.test.mjs`, `motor_cellar_encaje.test.mjs`, `turno_encaje.test.mjs`, `tests/que-tomo/ia/evaluacion_cliente.test.mjs`, `tests/que-tomo/conversacion/corpus_turno.test.mjs`, `tests/que-tomo/turno.integracion.test.mjs`; script `validar_7_4_b2_3.ps1` (SHA-256 `ef3918fc…f16cf07`) y parche `etapa7-4-b2-3-encaje.patch`.
+
+### Pendientes trasladados sin nuevos pins duplicados
+
+- **B2.5 — IA real:** conectar adaptador y cuotas (`uso.js`); definir mensaje de sistema; medir calidad, tokens y costo; probar instrucciones adversariales, formato y sesgo de orden; evaluar el recorte a 5 candidatos y el límite de más de 40; resolver el presupuesto de llamadas (intérprete + evaluación ya utilizan las 2 llamadas vigentes; un redactor adicional exigiría combinar funciones o decidir otro límite); riesgo residual de mensaje duplicado heredado de B2.2; definir modelos, presupuesto mensual beta, credencial IA separada para Preview y aviso de privacidad. No hay autorización automática.
+- **B6 — Validación integrada:** corpus completo con modelo real y rúbrica de calidad; Android/iPad/otros lectores de pantalla; decidir tratamiento del E2E de la interfaz anterior antes de publicar. Mantener `QA-QT-10` y `PUB-QT-10` abiertos.
+- **Posteriores no bloqueantes:** presentación de razones de encaje en interfaz (P4); accesibilidad de B2.2 ya documentada, **no volver a crear pins**. Observaciones fuera de alcance: comentario `sin_evaluacion` en `invariantes.mjs` y exclusión de `node_modules/` en `.gitignore`; no elevar a defectos confirmados ni iniciar refactorización.
+
+### Próximo bloque identificado: B2.4 «Preguntas enológicas»
+
+**Estado:** siguiente bloque en el plan, **alcance específico pendiente de confirmación y sin implementación autorizada**. La secuencia B2.3 → B2.4 → B2.5 figura como planificación técnica en `api/_que-tomo/turno.js` y en las fuentes de B2.
+
+**Marco funcional ya aprobado:** contestar preguntas enológicas generales en una misma conversación (por ejemplo QT-10, «¿Qué es un vino de guarda?»); distinguir datos personales verificados, conocimiento general e inferencias respaldadas; sin información comercial externa inventada ni afirmar que una falla de lectura significa cava vacía.
+
+**Propuesta técnica a delimitar antes de autorizar:** reemplazar respuestas informativas fijas para `aprender`/`comparar`; evaluar si B2.4 incluye la orientación cuando no hay candidatos (D7, QT-11) y si incorpora redactor de tres categorías para todas las respuestas o solo preguntas. El resumen del cierre informa que **las pruebas con dobles no requieren IA real ni nuevas migraciones**; usar modelo real pertenece a B2.5. Dos llamadas por turno para preguntas (intérprete + respuesta) según planificación, **no extender automáticamente el presupuesto ni sus límites**. Requiere decisión expresa de alcance y exclusiones antes de desarrollar.
 
 ## Inversión y gastos del proyecto — registro inicial
 **Origen:** conversación del Proyecto «Registrar gastos de inversión», iniciada en septiembre de 2026; ampliada con gasto OpenAI en noviembre. **Responsable:** 00 / registro de inversión. **Estado:** registro histórico confirmado por el usuario; comprobantes, cotizaciones y posibles gastos adicionales pendientes de conciliación. Esta sección conserva las monedas originales: no sumar ARS y USD entre sí ni asignar un equivalente sin fecha, tipo de cambio y criterio explícitos.
