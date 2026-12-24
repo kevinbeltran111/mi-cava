@@ -70,12 +70,15 @@ function ordenarYLimitar(filas, params) {
 
 export function iniciarServidor({ dist, puerto = 0 }) {
   let base = null;
+  // 7.4-B2.4: dependencias opcionales del handler (intérprete y respondedor
+  // dobles). Sin ellas, el handler corre como en Producción: sin IA.
+  let deps = {};
   // 7.4-B2.2: perderRespuestas (el handler procesa, pero la respuesta "se
   // pierde": 504 sin cuerpo JSON) y respuestasForzadas (se responde sin llamar
   // al handler: { status, cuerpo }), solo para la acción «turno».
   const control = { retrasoApiMs: 0, fallasApi: 0, llamadasApi: [], perderRespuestas: 0, respuestasForzadas: [] };
 
-  const handlerDe = () => crearHandler({ entorno: ENTORNO, crearCliente: base.crearCliente, motor: motorCellar });
+  const handlerDe = () => crearHandler({ entorno: ENTORNO, crearCliente: base.crearCliente, motor: motorCellar, ...deps });
 
   async function api(req, res) {
     const body = JSON.parse((await leerCuerpo(req)) || "{}");
@@ -156,7 +159,7 @@ export function iniciarServidor({ dist, puerto = 0 }) {
   return new Promise((ok) => servidor.listen(puerto, "127.0.0.1", () => ok({
     url: `http://127.0.0.1:${servidor.address().port}`,
     puerto: servidor.address().port,
-    usar(b) { base = b; control.llamadasApi.length = 0; control.retrasoApiMs = 0; control.fallasApi = 0; control.perderRespuestas = 0; control.respuestasForzadas.length = 0; },
+    usar(b, d = {}) { base = b; deps = d; control.llamadasApi.length = 0; control.retrasoApiMs = 0; control.fallasApi = 0; control.perderRespuestas = 0; control.respuestasForzadas.length = 0; },
     control,
     cerrar: () => new Promise((r) => servidor.close(r)),
   })));

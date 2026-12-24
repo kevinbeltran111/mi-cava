@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { iniciarServidor } from "./servidor_memoria.mjs";
 import { crearBase, USUARIO } from "../supabase_en_memoria.mjs";
+import { respondedorDoble, respondedorConFalla, general, GUARDA } from "../preguntas_dobles.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const DIST = process.env.APP_DIST;
@@ -50,9 +51,9 @@ function sesion() {
   return { access_token, token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: "r", user: { id: USUARIO, aud: "authenticated", role: "authenticated", email: "kevin@test.local", app_metadata: {}, user_metadata: {} } };
 }
 
-async function abrirApp(escenario, perfil = CELULAR, { base: baseExistente } = {}) {
+async function abrirApp(escenario, perfil = CELULAR, { base: baseExistente, deps } = {}) {
   const base = baseExistente || crearBase(escenario);
-  srv.usar(base);
+  srv.usar(base, deps);
   const context = await browser.newContext({ ...perfil, locale: "es-AR", timezoneId: "America/Argentina/Buenos_Aires" });
   await context.addInitScript((s) => window.localStorage.setItem("sb-127-auth-token", s), JSON.stringify(sesion()));
   const page = await context.newPage();
@@ -543,4 +544,50 @@ test("escritorio sin regresión: fondo translúcido, sin fijar la página y la v
   await page.getByRole("button", { name: "Cerrar" }).last().click();
   assert.deepEqual(await page.evaluate(() => [window.scrollY, document.body.style.overflow]), [y, ""]);
   await context.close();
+});
+
+// --- 7.4-B2.4: preguntas enológicas con intérprete y respondedor dobles (sin IA) ------
+const interpreteE2E = async ({ texto }) => {
+  const elegir = /abro/i.test(texto);
+  return { ok: true, valor: { version: 1, intenciones: [elegir ? "elegir" : "aprender"], puerta: elegir ? "cellar" : null, requiereAclaracion: false } };
+};
+const escribir = async (page, texto) => {
+  await page.getByLabel("Tu mensaje").fill(texto);
+  await page.getByLabel("Tu mensaje").press("Enter");
+};
+
+test("B2.4 · QT-10 y continuidad: responde sin tarjetas, conserva el contexto y se recupera del historial; la falla informa", async () => {
+  const { respondedor, llamadas } = respondedorDoble((e) => general(e.conversacion.length ? "En blancos, lo que más ayuda es la acidez." : GUARDA));
+  const deps = { interprete: interpreteE2E, respondedor };
+  const { base, page, context, errores } = await abrirApp(CAVA(), CELULAR, { deps });
+  await abrirQueTomo(page);
+  await escribir(page, "¿Qué es un vino de guarda?");
+  await page.getByText(GUARDA).waitFor();
+  await foto(page, "b24-01-pregunta");
+  await escribir(page, "¿Y en blancos?");
+  await page.getByText("En blancos, lo que más ayuda es la acidez.").waitFor();
+  assert.equal(llamadas[1].conversacion.length, 2);
+  assert.equal(await page.getByTestId("rec-principal").count(), 0);
+  assert.equal(base.tablas.recommendation_sessions.length, 1);
+  deps.respondedor = respondedorConFalla("ia_tiempo_agotado");
+  await escribir(page, "¿Y en espumosos?");
+  await page.getByText("No pude responder tu pregunta en este momento. Probá de nuevo en un rato.").waitFor();
+  await page.reload();
+  await abrirQueTomo(page);
+  await page.getByText(GUARDA).waitFor();
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test("B2.4 · QT-11: cava vacía con la capacidad habilitada invita a preguntar; sin ella, no", async () => {
+  for (const [habilitado, veces] of [[true, 1], [false, 0]]) {
+    const { respondedor } = respondedorDoble(general(GUARDA), { habilitado });
+    const { page, context } = await abrirApp({ preferencias: PREF, vinos: [] }, CELULAR, { deps: { interprete: interpreteE2E, respondedor } });
+    await abrirQueTomo(page);
+    await escribir(page, "¿Qué abro hoy?");
+    await page.getByText("Todavía no cargaste vinos en Mi Cava", { exact: false }).waitFor();
+    assert.equal(await page.getByText("Si querés, puedo orientarte sobre qué estilos o variedades buscar.", { exact: false }).count(), veces);
+    if (habilitado) await foto(page, "b24-02-cava-vacia");
+    await context.close();
+  }
 });

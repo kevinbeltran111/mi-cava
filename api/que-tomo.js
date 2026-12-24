@@ -83,6 +83,7 @@ import {
 import { validarTurno, leerRol, atenderTurno } from "./_que-tomo/turno.js";
 import { interpreteSinIA } from "./_que-tomo/interprete.js";
 import { evaluadorSinIA } from "./_que-tomo/evaluacion.js";
+import { respondedorSinIA } from "./_que-tomo/preguntas.js";
 
 // Límite para cuando el refinamiento acepte texto (bloque posterior). En
 // 7.4-B1 todo texto no vacío se rechaza antes de llegar a este límite.
@@ -117,6 +118,9 @@ function conTiempoLimite(promesa, ms) {
 //   evaluador    evaluador de encaje de la acción «turno» (7.4-B2.3; por
 //                defecto, sin IA: el adaptador de evaluacion_ia.js NO se
 //                conecta acá hasta B2.5)
+//   respondedor  preguntas enológicas de la acción «turno» (7.4-B2.4; por
+//                defecto, sin IA: crearRespondedorIA NO se conecta acá hasta
+//                B2.5)
 //   ahora        reloj (ms) para la regla de inactividad de la conversación
 export function crearHandler(deps = {}) {
   const {
@@ -126,6 +130,7 @@ export function crearHandler(deps = {}) {
     tiempoLimiteMotorMs = TIEMPO_LIMITE_MOTOR_MS,
     interprete = interpreteSinIA,
     evaluador = evaluadorSinIA,
+    respondedor = respondedorSinIA,
     ahora = () => Date.now(),
   } = deps;
 
@@ -181,6 +186,7 @@ export function crearHandler(deps = {}) {
         turno: v.turno,
         interprete,
         evaluador,
+        respondedor,
         ahora,
         prepararCava: (contexto, temporal) => {
           try {

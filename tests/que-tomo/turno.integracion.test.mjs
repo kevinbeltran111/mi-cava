@@ -13,6 +13,10 @@ import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { crearHandler } from "../../api/que-tomo.js";
 import { verificarInvariantes } from "./conversacion/invariantes.mjs";
+import { crearRespondedorIA } from "../../api/_que-tomo/preguntas.js";
+import { crearClienteIA } from "../../api/_ia/cliente.js";
+import { ENTORNO_HABILITADO, crearDobleProveedor, respuestaTexto } from "./ia/doble_proveedor.mjs";
+import { general, GUARDA } from "./preguntas_dobles.mjs";
 
 const REST = process.env.IT_REST_URL;
 const SECRET = process.env.IT_JWT_SECRET;
@@ -262,4 +266,32 @@ test("B2.3 · tentativa y degradación persisten: información insuficiente (1 �
   const otro = createClient(URL_SB, ANON(), { ...opciones, global: { headers: { Authorization: `Bearer ${tokenDe(OT)}` } } });
   const ajenos = await otro.from("recommendation_items").select("id").eq("session_id", d.cuerpo.sesionId);
   assert.deepEqual(ajenos.data, []);
+});
+
+// --- 7.4-B2.4: preguntas con la función real y RLS real (proveedor simulado) ----------
+const interpretePregunta = async () => ({ ok: true, valor: { version: 1, intenciones: ["aprender"], puerta: null, requiereAclaracion: false } });
+
+test("B2.4 · pregunta y continuidad: persiste sin ítems, con uso de IA; el proveedor recibe el historial leído con RLS y ningún dato de la cava", { skip }, async () => {
+  const doble = crearDobleProveedor([respuestaTexto(JSON.stringify(general(GUARDA))), respuestaTexto(JSON.stringify(general("En blancos, la acidez es la clave.")))]);
+  const respondedor = crearRespondedorIA(crearClienteIA({ entorno: ENTORNO_HABILITADO, fetchImpl: doble.fetchImpl }));
+  const deps = { interprete: interpretePregunta, respondedor };
+  const a = await turno(ED, { texto: "¿Qué es un vino de guarda?" }, deps);
+  assert.deepEqual([a.codigo, a.cuerpo.resultado, a.cuerpo.texto], [200, "responde", GUARDA], JSON.stringify(a.cuerpo));
+  const sid = a.cuerpo.sesionId;
+  const b = await turno(ED, { sesionId: sid, texto: "¿Y en blancos?" }, deps);
+  assert.deepEqual([b.codigo, b.cuerpo.turno, b.cuerpo.resultado], [200, 4, "responde"]);
+  assert.deepEqual(JSON.parse(doble.llamadas[1].cuerpo.messages[0].content).conversacion.map((m) => m.texto), ["¿Qué es un vino de guarda?", GUARDA]);
+  assert.doesNotMatch(JSON.stringify(doble.llamadas), /b2100000|PRUEBA/);
+  assert.equal(sql(`select count(*) from public.recommendation_items where session_id = '${sid}'`), "0");
+  assert.equal(sql(`select string_agg(status || '/' || ai_calls || '/' || (ai_detail->0->>'tarea'), ',' order by turn_no) from public.recommendation_turns where session_id = '${sid}' and role = 'assistant'`), "ok/1/pregunta,ok/1/pregunta");
+});
+
+test("B2.4 · viewer: puede preguntar (200, sin ítems) y la falla queda registrada como degraded", { skip }, async () => {
+  const doble = crearDobleProveedor([respuestaTexto(JSON.stringify(general(GUARDA))), { status: 503 }]);
+  const deps = { interprete: interpretePregunta, respondedor: crearRespondedorIA(crearClienteIA({ entorno: ENTORNO_HABILITADO, fetchImpl: doble.fetchImpl })) };
+  const a = await turno(VW, { texto: "¿Qué es un vino de guarda?" }, deps);
+  assert.deepEqual([a.codigo, a.cuerpo.resultado, a.cuerpo.recomendaciones], [200, "responde", []], JSON.stringify(a.cuerpo));
+  const f = await turno(VW, { sesionId: a.cuerpo.sesionId, texto: "¿Y el tanino?" }, deps);
+  assert.deepEqual([f.codigo, f.cuerpo.estado], [200, "degradado"]);
+  assert.equal(sql(`select status || '/' || error_code from public.recommendation_turns where session_id = '${a.cuerpo.sesionId}' and turn_no = 4`), "degraded/ia_proveedor_no_disponible");
 });

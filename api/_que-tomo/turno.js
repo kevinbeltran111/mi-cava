@@ -46,9 +46,21 @@
 //     un vino no evaluado, que tiene su propio texto).
 // La interfaz no cambia: los campos nuevos de la SalidaTurno son aditivos.
 //
-// Fuera de B2.1: preferencias positivas, exclusiones y referencias (B3),
-// comida (B4), descubrimiento (B5), preguntas enológicas (B2.4) y la IA real
-// (B2.5).
+// 7.4-B2.4 (preguntas enológicas, solo con dobles; IA real en B2.5):
+//   * aprender y comparar pasan por responderPregunta (preguntas.js) si la
+//     capacidad está habilitada: resultado «responde», sin recomendaciones,
+//     con una afirmación de categoría general. No se lee la cava, así que
+//     vale también para viewers y no depende de esa lectura;
+//   * pregunta por la propia cava o por datos comerciales → aclaración fija
+//     delante de la orientación general;
+//   * capacidad habilitada pero sin respuesta utilizable → texto de falla y
+//     turno «degraded» con el código. Sin la capacidad (hoy, siempre en el
+//     handler efectivo) → el texto informativo anterior;
+//   * sin vinos elegibles: texto fijo del motivo; si el pedido fue escrito y
+//     la capacidad está habilitada, se agrega la invitación a preguntar.
+//
+// Fuera de B2: preferencias positivas, exclusiones y referencias (B3),
+// comida (B4) y descubrimiento (B5). IA real: B2.5.
 // =============================================================================
 
 import { construirContexto } from "./contexto.js";
@@ -61,6 +73,7 @@ import {
 import { interpretar, interpreteSinIA } from "./interprete.js";
 import { evaluarEncaje, evaluadorSinIA, ESTADOS_EVALUACION, VERSION_EVALUACION } from "./evaluacion.js";
 import { MOTIVOS_TENTATIVA } from "./motor_cellar.js";
+import { responderPregunta, respondedorSinIA, preguntasHabilitadas, ALCANCES } from "./preguntas.js";
 import { CODIGOS_IA } from "../_ia/cliente.js";
 
 export const VERSION_SALIDA_TURNO = "turno-1";
@@ -81,6 +94,13 @@ export const TEXTOS = Object.freeze({
   comidaNoDisponible: "«Acompañar una comida» todavía no está disponible.",
   descubrirNoDisponible: "«Quiero que me sorprendas» todavía no está disponible.",
   preguntasNoDisponibles: "Todavía no puedo responder preguntas sobre vinos.",
+  // 7.4-B2.4: textos aprobados (23/12/2026).
+  preguntaFallida: "No pude responder tu pregunta en este momento. Probá de nuevo en un rato.",
+  aclaracionPregunta: {
+    [ALCANCES.CAVA]: "Puedo orientarte en general, aunque para esta consulta no estoy teniendo en cuenta los vinos de tu cava.",
+    [ALCANCES.EXTERNO]: "Puedo orientarte sobre estilos y variedades, aunque no cuento con información comercial actualizada ni sobre etiquetas específicas fuera de tu cava.",
+  },
+  invitacionPreguntas: "Si querés, puedo orientarte sobre qué estilos o variedades buscar.",
   accionNoDisponible: "Desde acá no abro ni reservo botellas. Para hacerlo, usá los botones de la recomendación: siempre te pido confirmación.",
   otro: "No entendí bien el pedido. Podés elegir una de las opciones o contarme qué tenés ganas de tomar.",
   errorLectura: "No pude leer tu información en este momento, así que no puedo recomendarte nada. Probá de nuevo en un rato.",
@@ -154,12 +174,13 @@ const RESPUESTA_POR_ERROR = Object.freeze({
 });
 
 // deps: { userClient, admin (fn → cliente service_role), userId, rol, turno,
-//         interprete, prepararCava, correrMotorCava, ahora }
+//         interprete, evaluador, respondedor, prepararCava, correrMotorCava,
+//         ahora }
 // → { status, cuerpo }
 export async function atenderTurno(deps) {
   const {
     userClient, admin, userId, rol, turno, interprete = interpreteSinIA, evaluador = evaluadorSinIA,
-    prepararCava, correrMotorCava, ahora = () => Date.now(),
+    respondedor = respondedorSinIA, prepararCava, correrMotorCava, ahora = () => Date.now(),
   } = deps;
 
   // --- Sesión y últimos turnos -------------------------------------------------
@@ -193,7 +214,7 @@ export async function atenderTurno(deps) {
 
   // --- Respuesta (sin escribir nada) --------------------------------------------
   const r = interp.ok
-    ? await resolver({ interp: interp.valor, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador })
+    ? await resolver({ interp: interp.valor, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador, respondedor, historial })
     : degradado(turno, ctx);
   if (r.fallo) return r.fallo; // errores transitorios (motor): no se registra nada
 
@@ -211,7 +232,7 @@ export async function atenderTurno(deps) {
       door: puerta,
       status: r.estado === "error" ? "error" : r.estado === "degradado" || r.degradado ? "degraded" : "ok",
       error_code: r.codigoError ?? null,
-      ...usoDeIA(r.registroIA),
+      ...usoDeIA(r.registroIA, r.tareaIA),
     },
     items: (r.recomendaciones || []).map((x) => ({
       position: x.posicion,
@@ -290,12 +311,13 @@ function explicacionPresentada(x) {
   return { ...base, explicacion: x.explicacion };
 }
 
-// 7.4-B2.3: métricas de la llamada de evaluación para el turno del asistente
+// 7.4-B2.3: métricas de la llamada de IA (evaluación o, desde B2.4, pregunta)
+// para el turno del asistente
 // (columnas de recommendation_turns). Nunca contenido. Sin llamada → nada.
 // Fallas previas al envío (pedido inválido, entrada excedida, llamadas del
 // turno agotadas) no llegan al proveedor: no cuentan como llamada.
 const SIN_ENVIO = new Set([CODIGOS_IA.PEDIDO_INVALIDO, CODIGOS_IA.ENTRADA_EXCEDIDA, CODIGOS_IA.LLAMADAS_EXCEDIDAS]);
-function usoDeIA(reg) {
+function usoDeIA(reg, tarea = "evaluacion") {
   if (!reg || typeof reg !== "object" || SIN_ENVIO.has(reg.codigo)) return {};
   const entero = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
   return {
@@ -305,7 +327,7 @@ function usoDeIA(reg) {
     cost_usd: Number.isFinite(reg.costoUsd) && reg.costoUsd >= 0 ? reg.costoUsd : 0,
     latency_ms: entero(reg.latenciaMs),
     ai_detail: [{
-      tarea: "evaluacion",
+      tarea,
       modelo: typeof reg.modelo === "string" ? reg.modelo : null,
       prompt: typeof reg.prompt === "string" ? reg.prompt : null,
       estado: reg.estado === "ok" ? "ok" : "error",
@@ -331,7 +353,7 @@ function informa(puerta, texto, extra = {}) {
   return { estado: "ok", resultado: "informa_estado", puerta, texto, ...extra };
 }
 
-async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador }) {
+async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, correrMotorCava, turno, evaluador, respondedor, historial }) {
   const intencion = interp.intenciones[0];
   const puerta = interp.puerta ?? ({ elegir: "cellar", maridar: "food", descubrir: "discovery" }[intencion] ?? ctx.puerta_actual ?? "open");
 
@@ -341,14 +363,15 @@ async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, co
   switch (intencion) {
     case "elegir":
       if (!ROLES_CON_CAVA.includes(rol)) return informa(puerta, TEXTOS.sinCava);
-      return recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador });
+      return recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador, respondedor });
     case "maridar":
       return informa(puerta, TEXTOS.comidaNoDisponible);
     case "descubrir":
       return informa(puerta, TEXTOS.descubrirNoDisponible);
     case "aprender":
     case "comparar":
-      return informa(puerta, TEXTOS.preguntasNoDisponibles);
+      if (!preguntasHabilitadas(respondedor)) return informa(puerta, TEXTOS.preguntasNoDisponibles);
+      return responderPreguntaGeneral({ puerta, turno, respondedor, historial });
     case "accion":
       return informa(puerta, TEXTOS.accionNoDisponible);
     default:
@@ -356,7 +379,25 @@ async function resolver({ interp, rol, userClient, userId, ctx, prepararCava, co
   }
 }
 
-async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador }) {
+// 7.4-B2.4: pregunta o comparación general. No lee ni recibe datos de la cava.
+async function responderPreguntaGeneral({ puerta, turno, respondedor, historial }) {
+  const p = await responderPregunta({ respondedor, pregunta: turno.texto, historial });
+  const ia = { registroIA: p.registro, tareaIA: "pregunta" };
+  if (!p.ok) {
+    return { estado: "degradado", resultado: "informa_estado", puerta, texto: TEXTOS.preguntaFallida, codigoError: p.codigo, ...ia };
+  }
+  const aclaracion = TEXTOS.aclaracionPregunta[p.alcance];
+  return {
+    estado: "ok",
+    resultado: "responde",
+    puerta,
+    texto: aclaracion ? `${aclaracion} ${p.texto}` : p.texto,
+    afirmaciones: [{ categoria: "general", tipo: "respuesta", fuente: "conocimiento_general", texto: p.texto }],
+    ...ia,
+  };
+}
+
+async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCava, correrMotorCava, puerta, turno, evaluador, respondedor }) {
   const c = await construirContexto(userClient, userId);
   // Error de lectura ≠ cava vacía (QT-16): se informa el error, sin recomendar.
   if (!c.ok) {
@@ -366,11 +407,14 @@ async function recomendarDeLaCava({ interp, userClient, userId, ctx, prepararCav
   if (!prep?.ok) return { fallo: { status: 500, cuerpo: { error: "No se pudo preparar la recomendación", codigo: "seleccion_error" } } };
   if (prep.sinCandidatos) {
     const motivo = prep.sinCandidatos.motivo;
+    const texto = TEXTOS.sinCandidatos[motivo] ?? TEXTOS.sinCandidatos.excluidos_por_restriccion;
+    // 7.4-B2.4 (D1): solo se invita a preguntar si se puede responder.
+    const invita = interp.origen === "texto" && preguntasHabilitadas(respondedor);
     return {
       estado: "sin_candidatos",
       resultado: "informa_estado",
       puerta,
-      texto: TEXTOS.sinCandidatos[motivo] ?? TEXTOS.sinCandidatos.excluidos_por_restriccion,
+      texto: invita ? `${texto} ${TEXTOS.invitacionPreguntas}` : texto,
     };
   }
 
