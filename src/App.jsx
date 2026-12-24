@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Plus,
   X,
@@ -29,6 +29,11 @@ import { supabase } from "./supabaseClient";
 import { Onboarding, InvitacionOnboarding, MisPreferencias } from "./onboarding/Onboarding.jsx";
 import { CARGA, ESTADOS, PASOS, leerPreferencias, omitirOnboarding, pasoParaReanudar } from "./onboarding/preferencias.js";
 import { decidirOnboarding, rolConCava, lecturaConTiempoLimite, escrituraConTiempoLimite } from "./onboarding/flujo.js";
+// 7.4-B2.2: «¿Qué tomo?» conversacional reemplaza el acceso a «Elegir de mi
+// cava». El código anterior (que-tomo/ElegirDeMiCava.jsx) se conserva sin
+// acceso desde la navegación.
+import { QueTomo, CONSULTA_VISTA_MOVIL } from "./que-tomo/QueTomo.jsx";
+import { leerReservaDeVino, quitarReserva } from "./que-tomo/api.js";
 
 // Expone el cliente para poder probar cosas desde la consola del navegador
 // mientras no tenemos el botón de Administración visible en pantalla.
@@ -481,7 +486,7 @@ function ProfileSetup({ onSubmit }) {
 }
 
 // ---------- Wine form/detail modal ----------
-function WineModal({ wine, myUserId, myName, canEdit, accessToken, existingWines, onSave, onDelete, onRate, onAbrir, onSaveExperiencia, onRegistrarExperiencia, onToggleFavorito, onAgregarBotella, onOpenWine, onCancel }) {
+function WineModal({ wine, myUserId, myName, canEdit, accessToken, existingWines, onSave, onDelete, onRate, onAbrir, onSaveExperiencia, onRegistrarExperiencia, onToggleFavorito, onAgregarBotella, onOpenWine, onCancel, abrirAlEntrar = false, onAperturaConfirmada, onLeerReserva, onQuitarReserva }) {
   const isNew = !wine;
   const isAuthor = isNew || (wine.userId === myUserId && canEdit);
   // UX-08: separa consulta (ficha de solo lectura) de edición dentro del
@@ -517,7 +522,13 @@ function WineModal({ wine, myUserId, myName, canEdit, accessToken, existingWines
 
   // ---- Etapa 5: Abrir + experiencias ----
   const [experiencias, setExperiencias] = useState(null);
-  const [confirmAbrir, setConfirmAbrir] = useState(false);
+  // 7.4-B4: «Abrir esta botella» desde «Elegir de mi cava» abre la ficha con
+  // el mismo diálogo de confirmación ya visible (flujo de apertura existente).
+  const [confirmAbrir, setConfirmAbrir] = useState(() => Boolean(abrirAlEntrar) && !isNew && (wine?.stock ?? 0) > 0);
+  // 7.4-B4: reserva «para una ocasión especial» (estado persistido).
+  const [reservaEstado, setReservaEstado] = useState(isNew || !onLeerReserva ? "no_aplica" : "cargando");
+  const [quitandoReserva, setQuitandoReserva] = useState(false);
+  const [reservaError, setReservaError] = useState(null);
   const [abriendo, setAbriendo] = useState(false);
   const [abrirResultado, setAbrirResultado] = useState(null); // { stock, consumoId } o { error }
   const [showExperienciaForm, setShowExperienciaForm] = useState(false);
@@ -593,11 +604,34 @@ function WineModal({ wine, myUserId, myName, canEdit, accessToken, existingWines
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 7.4-B4: al abrir la ficha se lee si el vino está reservado.
+  useEffect(() => {
+    if (isNew || !onLeerReserva) return;
+    let vigente = true;
+    onLeerReserva(wine.id).then((r) => {
+      if (vigente) setReservaEstado(r.ok ? (r.reservado ? "reservado" : "libre") : "error");
+    });
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleQuitarReserva = async () => {
+    if (quitandoReserva) return;
+    setQuitandoReserva(true);
+    setReservaError(null);
+    const r = await onQuitarReserva(wine.id);
+    setQuitandoReserva(false);
+    if (r.ok) setReservaEstado("libre");
+    else setReservaError("No se pudo quitar la reserva. Revisá tu conexión y probá de nuevo.");
+  };
+
   const handleAbrirConfirm = async () => {
     setAbriendo(true);
     setConfirmAbrir(false);
     try {
       const result = await onAbrir(draft.id);
+      // 7.4-B4: la apertura quedó confirmada (registrar_consumo respondió).
+      onAperturaConfirmada?.(result.consumoId, result.stock);
       setDraft((w) => ({ ...w, stock: result.stock }));
       setPersisted((p) => (p ? { ...p, stock: result.stock } : p));
       setAbrirResultado(result);
@@ -1616,6 +1650,24 @@ function WineModal({ wine, myUserId, myName, canEdit, accessToken, existingWines
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ---- 7.4-B4: reserva para una ocasión especial ---- */}
+          {!isNew && isAuthor && !showEditForm && reservaEstado === "reservado" && (
+            <div data-testid="ficha-reserva" style={{ borderTop: `1px solid ${BORDER}`, paddingTop: 16, marginTop: 4 }}>
+              <div style={{ background: CREAM, border: `1px solid ${GOLD}`, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: BORDEAUX }}>Reservado para una ocasión especial</p>
+                  <p style={{ margin: "2px 0 0", fontSize: 12.5, color: MUTED }}>No lo incluimos en «Elegir de mi cava» mientras esté reservado.</p>
+                </div>
+                <button disabled={quitandoReserva} onClick={handleQuitarReserva} style={{ padding: "8px 14px", borderRadius: 8, border: `1px solid ${BORDEAUX}`, background: "none", color: BORDEAUX, cursor: quitandoReserva ? "default" : "pointer", fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                  {quitandoReserva && <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />} Quitar la reserva
+                </button>
+              </div>
+              {reservaError && (
+                <div style={{ background: "#F5E6E1", border: `1px solid ${DANGER}`, color: DANGER, padding: "9px 12px", borderRadius: 8, fontSize: 13, marginTop: 8 }}>{reservaError}</div>
+              )}
             </div>
           )}
 
@@ -2730,6 +2782,28 @@ export default function App() {
   const [invitacionOculta, setInvitacionOculta] = useState(false);
   const [invitacionOcupada, setInvitacionOcupada] = useState(false);
   const [showPreferencias, setShowPreferencias] = useState(false);
+  // 7.4-B4: «Elegir de mi cava» y la apertura pedida desde una recomendación.
+  const [showQueTomo, setShowQueTomo] = useState(false);
+  // 7.4-B2.2: en el celular «¿Qué tomo?» es una vista de pantalla completa,
+  // no una ventana sobre la cava: mientras está abierto, la cava se OCULTA
+  // (display: none; sigue montada, con su búsqueda y filtros) y al cerrar
+  // vuelve a la posición en la que estaba. En escritorio no cambia nada.
+  const [vistaMovil, setVistaMovil] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.(CONSULTA_VISTA_MOVIL).matches));
+  useEffect(() => {
+    const mq = window.matchMedia?.(CONSULTA_VISTA_MOVIL);
+    if (!mq) return undefined;
+    const cambio = () => setVistaMovil(mq.matches);
+    mq.addEventListener?.("change", cambio);
+    return () => mq.removeEventListener?.("change", cambio);
+  }, []);
+  const cavaOculta = showQueTomo && vistaMovil;
+  const posicionCava = useRef(null);
+  const abrirQueTomo = () => { posicionCava.current = window.scrollY; setShowQueTomo(true); };
+  useLayoutEffect(() => {
+    if (cavaOculta) { window.scrollTo(0, 0); return; }
+    if (posicionCava.current !== null) { window.scrollTo(0, posicionCava.current); if (!showQueTomo) posicionCava.current = null; }
+  }, [cavaOculta, showQueTomo]);
+  const [aperturaPendiente, setAperturaPendiente] = useState(null); // { wineId, alConfirmar }
   const prefsSeqRef = useRef(0);
   const prefsUserId = session?.user?.id ?? null;
   const prefsRol = profile ? profile.role : null;
@@ -3418,7 +3492,7 @@ export default function App() {
 
   return (
     <div style={{ minHeight: "100vh", background: CREAM, fontFamily: SANS, color: INK }}>
-      <div style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "24px 24px 20px" }}>
+      <div data-cava="encabezado" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "24px 24px 20px", ...(cavaOculta ? { display: "none" } : {}) }}>
         <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 32, color: CREAM, fontWeight: 700, borderBottom: `2px solid ${GOLD}`, display: "inline-block", paddingBottom: 4 }}>Mi Cava</h1>
@@ -3449,7 +3523,15 @@ export default function App() {
               )}
             </p>
           </div>
-          <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {hasCava && (
+              <button
+                onClick={abrirQueTomo}
+                style={{ display: "flex", alignItems: "center", gap: 8, background: "transparent", color: CREAM, border: `1px solid ${GOLD}`, borderRadius: 8, padding: "12px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
+              >
+                <Wine size={17} /> ¿Qué tomo?
+              </button>
+            )}
             {isAdmin && (
               <button
                 onClick={() => setShowAdmin(true)}
@@ -3477,7 +3559,7 @@ export default function App() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 24px 60px" }}>
+      <div data-cava="contenido" style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 24px 60px", ...(cavaOculta ? { display: "none" } : {}) }}>
         {!hasCava && hasProfile ? (
           <div style={{ textAlign: "center", padding: "80px 20px", border: `1px dashed ${BORDER}`, borderRadius: 12, background: CARD_BG }}>
             <Wine size={38} color={GOLD} strokeWidth={1.2} style={{ marginBottom: 14 }} />
@@ -3681,7 +3763,34 @@ export default function App() {
           onToggleFavorito={handleToggleFavorito}
           onAgregarBotella={handleAgregarBotella}
           onOpenWine={handleOpenWine}
-          onCancel={() => { setShowForm(false); setEditing(null); }}
+          onCancel={() => { setShowForm(false); setEditing(null); setAperturaPendiente(null); }}
+          abrirAlEntrar={Boolean(editing && aperturaPendiente?.wineId === editing.id)}
+          onAperturaConfirmada={(consumoId, stock) => {
+            if (editing && aperturaPendiente?.wineId === editing.id) aperturaPendiente.alConfirmar(consumoId, stock);
+          }}
+          onLeerReserva={(wineId) => leerReservaDeVino(supabase, { userId: session.user.id, wineId })}
+          onQuitarReserva={async (wineId) => {
+            const r = await quitarReserva(session.access_token, wineId);
+            return { ok: r.status === 200 };
+          }}
+        />
+      )}
+
+      {showQueTomo && hasCava && (
+        <QueTomo
+          accessToken={session.access_token}
+          client={supabase}
+          userId={session.user.id}
+          tema={TEMA}
+          vinos={wines}
+          Botella={BottlePlaceholder}
+          onCerrar={() => setShowQueTomo(false)}
+          // La ficha se abre POR ENCIMA (WineModal, zIndex 50): «¿Qué tomo?»
+          // sigue montado y conserva la conversación al volver.
+          onAbrirFicha={(wineId) => {
+            const vino = wines.find((w) => w.id === wineId);
+            if (vino) handleOpenWine(vino);
+          }}
         />
       )}
 
