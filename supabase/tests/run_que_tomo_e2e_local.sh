@@ -13,8 +13,18 @@ RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 PUERTO="${E2E_PORT:-54397}"
 DIST="$(mktemp -d)"
 trap 'rm -rf "$DIST"' EXIT
-( cd "$RAIZ" && VITE_SUPABASE_URL="http://127.0.0.1:$PUERTO" VITE_SUPABASE_ANON_KEY="anon-de-prueba" \
-    npx vite build --outDir "$DIST" --emptyOutDir >/dev/null )
+# Dos compilaciones: "oculta" es la publicable (sin la variable) y "libre" tiene
+# el campo de mensaje, para seguir probando las capacidades conversacionales.
+compilar() { # $1 = carpeta; el resto, variables extra
+  local destino="$DIST/$1"; shift
+  ( cd "$RAIZ" && env -u VITE_QT_ESCRITURA_LIBRE VITE_SUPABASE_URL="http://127.0.0.1:$PUERTO" VITE_SUPABASE_ANON_KEY="anon-de-prueba" "$@" \
+      npx vite build --outDir "$destino" --emptyOutDir >/dev/null )
+}
+compilar oculta
+compilar libre VITE_QT_ESCRITURA_LIBRE=true
 cd "$RAIZ"
-APP_DIST="$DIST" E2E_PORT="$PUERTO" PLAYWRIGHT_CORE="$PLAYWRIGHT_CORE" CHROME_BIN="${CHROME_BIN:-/usr/bin/google-chrome}" \
-  SHOTS_DIR="${SHOTS_DIR:-/tmp/que-tomo-shots}" node --test --test-concurrency=1 tests/que-tomo/e2e/que_tomo.e2e.mjs
+export E2E_PORT="$PUERTO" PLAYWRIGHT_CORE CHROME_BIN="${CHROME_BIN:-/usr/bin/google-chrome}" SHOTS_DIR="${SHOTS_DIR:-/tmp/que-tomo-shots}"
+echo "== Escritura oculta (compilación publicable)"
+APP_DIST="$DIST/oculta" node --test --test-concurrency=1 tests/que-tomo/e2e/que_tomo_sin_escritura.e2e.mjs
+echo "== Escritura libre (VITE_QT_ESCRITURA_LIBRE=true)"
+APP_DIST="$DIST/libre" node --test --test-concurrency=1 tests/que-tomo/e2e/que_tomo.e2e.mjs

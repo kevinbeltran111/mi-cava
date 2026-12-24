@@ -8,6 +8,7 @@ import {
   VIGENCIA_MS, AVISO_VIGENCIA, SUGERENCIAS, estaVigente, msHastaVencer, tituloDeConversacion, fechaLegible,
   resumirConversaciones, mensajesDesdeBase, mensajesDesdeSalida, clasificarRespuesta, mensajeDeFalla,
   RESULTADO_ENVIO, envioGuardado, conversacionCreadaPorEnvio, estadoActualDeVino, sugerenciasDisponibles,
+  escrituraLibreHabilitada, AVISO_ESCRITURA,
 } from "../../src/que-tomo/conversacion.js";
 import { leerHistorial, leerConversacion } from "../../src/que-tomo/conversacionDatos.js";
 import { enviarTurno } from "../../src/que-tomo/api.js";
@@ -287,4 +288,11 @@ test("vencimiento: la conversación vencida se consulta pero no se continúa", a
   assert.equal(mensajesDesdeBase(c.turnos, c.items).length, 2, "se puede consultar");
   const r2 = await turno({ sesionId: sid, puerta: "cellar" });
   assert.equal(clasificarRespuesta(r2), RESULTADO_ENVIO.VENCIDA);
+});
+
+// Publicación inicial sin IA -------------------------------------------------------
+test("escritura libre: oculta por defecto; solo la habilita el valor exacto «true»", () => {
+  for (const valor of [undefined, null, "", "false", "0", "1", "TRUE", " true", "si", true]) assert.equal(escrituraLibreHabilitada(valor), false, String(valor));
+  assert.equal(escrituraLibreHabilitada("true"), true);
+  assert.equal(AVISO_ESCRITURA, "Próximamente podrás conversar sobre vinos");
 });

@@ -26,8 +26,12 @@ import { leerHistorial, leerConversacion } from "./conversacionDatos.js";
 import {
   AVISO_VIGENCIA, SUGERENCIAS, MAX_TEXTO, RESULTADO_ENVIO, estaVigente, msHastaVencer, resumirConversaciones, fechaLegible,
   mensajesDesdeBase, mensajesDesdeSalida, clasificarRespuesta, mensajeDeFalla, envioGuardado, conversacionCreadaPorEnvio,
-  estadoActualDeVino, sugerenciasDisponibles,
+  estadoActualDeVino, sugerenciasDisponibles, escrituraLibreHabilitada, AVISO_ESCRITURA,
 } from "./conversacion.js";
+
+// Publicación inicial: sin la variable, el pie muestra un aviso en lugar del
+// campo de mensaje. Vite reemplaza este valor al compilar.
+const ESCRITURA_LIBRE = escrituraLibreHabilitada(import.meta.env.VITE_QT_ESCRITURA_LIBRE);
 
 // Antes de comprobar un envío incierto se espera un momento: si el servidor
 // todavía estaba confirmando, la comprobación lo encuentra guardado.
@@ -74,6 +78,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
 
   const mensajesRef = useRef(null);
   const campoRef = useRef(null);
+  const panelRef = useRef(null);
   const ocupadoRef = useRef(false);
   const vivoRef = useRef(true);
   const medidas = useRef(new Set());
@@ -164,8 +169,11 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   }, [borrador, vista, carga.fase]);
 
   // En escritorio, el foco va al campo; en el celular no (abriría el teclado).
+  // Sin campo va a la ventana: si no, el teclado seguiría en la cava de fondo.
   useEffect(() => {
-    if (carga.fase === "lista" && vista === "conversacion" && window.matchMedia?.("(pointer: fine)").matches) campoRef.current?.focus();
+    if (carga.fase !== "lista" || vista !== "conversacion" || !window.matchMedia?.("(pointer: fine)").matches) return;
+    if (ESCRITURA_LIBRE) campoRef.current?.focus();
+    else panelRef.current?.focus({ preventScroll: true });
   }, [carga.fase, vista]);
 
   // ------------------------------------------------------------------ medición
@@ -474,6 +482,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
   // ------------------------------------------------------------------ vistas
   const nuevaVacia = conv.sesionId === null && conv.mensajes.length === 0 && !pendiente;
   const sugerencias = sugerenciasDisponibles(conv.mensajes);
+  const Pie = ESCRITURA_LIBRE ? "form" : "div";
 
   const vistaConversacion = (
     <>
@@ -532,9 +541,9 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
           </div>
         </div>
       ) : (
-        <form
+        <Pie
           className="qt-pie"
-          onSubmit={(ev) => { ev.preventDefault(); enviar({ texto: borrador }); }}
+          onSubmit={ESCRITURA_LIBRE ? (ev) => { ev.preventDefault(); enviar({ texto: borrador }); } : undefined}
         >
           <div className="qt-columna" style={{ gap: 8 }}>
             {sugerencias.length > 0 && (
@@ -547,6 +556,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
               ))}
             </div>
             )}
+            {ESCRITURA_LIBRE ? (
             <div style={{ display: "flex", alignItems: "flex-end", gap: 8, background: CARD_BG, border: `1px solid ${BORDER}`, borderRadius: 16, padding: "6px 6px 6px 14px" }} className="qt-campo">
               <label htmlFor="qt-mensaje" style={sr}>Tu mensaje</label>
               <textarea
@@ -568,9 +578,12 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
                 {ocupado ? giro : <SendHorizontal size={19} aria-hidden="true" />}
               </button>
             </div>
+            ) : (
+              <p data-testid="aviso-escritura" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: INK }}>{AVISO_ESCRITURA}</p>
+            )}
             {borrador.length > MAX_TEXTO - 100 && <p style={{ margin: 0, fontSize: 12, color: MUTED, textAlign: "right" }}>{borrador.length}/{MAX_TEXTO}</p>}
           </div>
-        </form>
+        </Pie>
       ))}
     </>
   );
@@ -630,6 +643,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
     .qt-pie { position: sticky; bottom: 0; z-index: 10; border-top: 1px solid ${BORDER}; background: ${CREAM};
       padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
       padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+    .qt-panel:focus { outline: none; } /* foco por programa (sin campo): la ventana no es un control */
     .qt-campo:focus-within { border-color: ${GOLD} !important; box-shadow: 0 0 0 3px rgba(184,147,74,0.18); }
     .qt-panel button:focus-visible, .qt-panel a:focus-visible { outline: 2px solid ${GOLD}; outline-offset: 2px; }
     .qt-cabecera button:focus-visible { outline-color: ${GOLD_SOFT}; }
@@ -655,7 +669,7 @@ export function QueTomo({ accessToken, client, userId, tema, vinos, Botella, onC
 
   return (
     <div className="qt-fondo" onClick={onCerrar}>
-      <div className="qt-panel" role="dialog" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
+      <div ref={panelRef} tabIndex={ESCRITURA_LIBRE ? undefined : -1} className="qt-panel" role="dialog" aria-labelledby="qt-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="qt-cabecera" style={{ background: `linear-gradient(135deg, ${BORDEAUX} 0%, ${BORDEAUX_DARK} 100%)`, padding: "6px 6px 6px 16px", display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {vista === "historial" ? (
             <>

@@ -14,6 +14,12 @@
 export const VIGENCIA_MS = 2 * 60 * 60 * 1000;
 export const MAX_TEXTO = 1000;
 
+// Publicación inicial sin IA: la escritura libre está OCULTA salvo que la
+// variable de compilación VITE_QT_ESCRITURA_LIBRE valga exactamente "true".
+// Solo cambia la interfaz: no habilita la IA ni modifica el servidor.
+export const escrituraLibreHabilitada = (valor) => valor === "true";
+export const AVISO_ESCRITURA = "Próximamente podrás conversar sobre vinos";
+
 export const AVISO_VIGENCIA = "La conversación se cierra tras 2 horas sin actividad. Podés consultarla desde el historial.";
 
 // Sugerencias: solo capacidades disponibles hoy (B2.2). Comida y
