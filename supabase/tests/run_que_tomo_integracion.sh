@@ -29,6 +29,17 @@ case "${PGHOST:-}" in
     echo "ABORTADO: PGHOST parece un proyecto Supabase remoto." >&2; exit 1 ;;
 esac
 
+# QT_PROPUESTAS no puede incluir archivos de supabase/migrations: esos ya se
+# aplican todos (desde la corrección de ubicación de B1, también
+# 20261201000000) y se aplicarían dos veces. Se valida antes de crear la base.
+for f in ${QT_PROPUESTAS:-}; do
+  [[ -f "$f" ]] || { echo "ABORTADO: QT_PROPUESTAS incluye $f, que no existe." >&2; exit 1; }
+  case "$(cd "$(dirname "$f")" && pwd)/$(basename "$f")" in
+    "$ROOT"/supabase/migrations/*)
+      echo "ABORTADO: QT_PROPUESTAS incluye $f, que ya está en supabase/migrations (se aplicaría dos veces)." >&2; exit 1 ;;
+  esac
+done
+
 PSQL=(psql -X -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -d postgres -c "drop database if exists \"$DB\" with (force);"
 "${PSQL[@]}" -d postgres -c "create database \"$DB\";"
@@ -38,6 +49,11 @@ else
   "${PSQL[@]}" -d "$DB" -f "$HERE/local_shim.sql"
 fi
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -d "$DB" -f "$f"; done
+# 7.4-B1: QT_PROPUESTAS (opcional) = rutas de propuestas de migración NO
+# aplicadas en remoto, separadas por espacios, para verificar que el código
+# vigente sigue pasando con ellas. Sin la variable, nada cambia.
+# (Las rutas se validan antes de crear la base: ver arriba.)
+for f in ${QT_PROPUESTAS:-}; do echo "== Propuesta: $f"; "${PSQL[@]}" -d "$DB" -f "$f"; done
 
 "${PSQL[@]}" -d "$DB" <<'SQL'
 do $$ begin
@@ -71,5 +87,10 @@ curl -fs "http://127.0.0.1:$PORT/" >/dev/null || { echo "PostgREST no arrancó:"
 echo "== PostgREST $("$POSTGREST_BIN" --version) en :$PORT sobre $DB"
 
 cd "$ROOT"
+# 7.4-B2.1: en secuencia (--test-concurrency=1): las pruebas comparan conteos
+# globales de sesiones e ítems, y turno.integracion (al final, con usuarios
+# propios) escribe en las mismas tablas. 7.4-B2.2: conversacion.integracion
+# (lectura de la app con RLS real) va última, también con usuarios propios.
 IT_REST_URL="http://127.0.0.1:$PORT" IT_JWT_SECRET="$SECRET" IT_DB="$DB" \
-  node --test tests/que-tomo/que_tomo.integracion.test.mjs tests/que-tomo/conocimiento.integracion.test.mjs
+  node --test --test-concurrency=1 tests/que-tomo/que_tomo.integracion.test.mjs tests/que-tomo/conocimiento.integracion.test.mjs \
+    tests/que-tomo/turno.integracion.test.mjs tests/que-tomo/conversacion.integracion.test.mjs
